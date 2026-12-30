@@ -11,6 +11,7 @@ preview_urls = false
 # `npm run build` makes the files. Only /api/ runs any code, everything else costs nothing.
 [assets]
 directory = "dist"
+not_found_handling = "404-page"
 run_worker_first = ["/api/*"]
 
 # The rooms for playing with friends. With SQLite: the only kind the free plan has.

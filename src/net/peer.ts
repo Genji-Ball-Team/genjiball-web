@@ -38,7 +38,7 @@ export class Peer {
       }
       this.onTalk(message);
     };
-    talk.onclose = () => this.close();
+    ticks.onclose = talk.onclose = () => this.close();
     const open = () => {
       if (this.opened || ticks.readyState !== "open" || talk.readyState !== "open") return;
       clearTimeout(this.timer);

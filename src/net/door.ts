@@ -21,6 +21,8 @@ export class Door {
   private shut = false;
   private room: { code: string; key: string } | null = null;
   private tries = 0;
+  /** Said while the line was down. */
+  private waiting: object[] = [];
 
   /** `code`: of the room to join. Without it a new one is opened. */
   constructor(private name: string, private code: string | null, private onNotice: (notice: Notice) => void, private onClose: (why: string) => void) {
@@ -39,6 +41,7 @@ export class Door {
       if (notice.kind === "room") {
         this.room = notice;
         this.tries = 0;
+        for (const note of this.waiting.splice(0)) this.send(note);
       }
       this.onNotice(notice);
     };
@@ -55,6 +58,7 @@ export class Door {
   }
   private send(note: object) {
     if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(note));
+    else if (this.room && !this.shut) this.waiting.push(note);
   }
   note(data: unknown, to?: number) {
     this.send({ to, data });

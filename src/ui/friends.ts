@@ -100,6 +100,7 @@ export class Friends {
   show(party: Party | null) {
     this.party = party;
     const inside = !!party?.code, { people = [], hosting = false, code = "" } = party ?? {};
+    for (const e of document.querySelectorAll<HTMLElement>(".copy-room")) e.hidden = !inside || party!.shut;
     $("friends-out").hidden = !!party;
     $("friends-in").hidden = !party;
     $("logged").hidden = !this.user;
@@ -108,7 +109,7 @@ export class Friends {
     this.name.closest<HTMLElement>("gb-field")!.hidden = !!this.user;
     for (const e of document.querySelectorAll(".room-name")) e.textContent = code;
     const host = people[0]?.name;
-    $("room-state").textContent = !inside || !people.length ? (hosting ? "Opening a room…" : "Connecting…") : hosting ? (people.length > 1 ? "" : "Send your friends the link.") : party!.match ? "" : `Waiting for ${host} to start.`;
+    $("room-state").textContent = !inside || !people.length ? (hosting ? "Opening a room…" : "Connecting…") : party!.shut ? "The server is out of reach, so nobody new can join." : hosting ? (people.length > 1 ? "" : "Send your friends the link.") : party!.match ? "" : `Waiting for ${host} to start.`;
     for (const list of this.lists) list.replaceChildren(...people.map((p) => {
       const row = make("li", { className: p.you ? "you" : "" });
       row.append(make("span", { textContent: p.name }), make("output", { textContent: p.wins ? `${p.wins} won` : "" }));

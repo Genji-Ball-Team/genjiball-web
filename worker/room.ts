@@ -44,7 +44,10 @@ export class Room extends DurableObject<Env> {
       if (key !== known) return refuse(CLOSED.noRoom);
       this.host?.close(CLOSED.replaced);
       await storage.deleteAlarm();
-      return this.enter({ id: HOST, name, notes: 0 }, { kind: "room", code: params.get("code"), key });
+      const response = this.enter({ id: HOST, name, notes: 0 }, { kind: "room", code: params.get("code"), key }), { host } = this;
+      // whoever came while the host was away
+      for (const ws of this.all) if (ws !== host) this.tell(host, { kind: "joined", id: this.seat(ws).id, name: this.seat(ws).name });
+      return response;
     }
     const { host } = this;
     if (!host) return refuse(CLOSED.noRoom);

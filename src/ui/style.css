@@ -87,7 +87,7 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 .colours input::-moz-color-swatch { border: 0; margin: 8px; border-radius: 3px; }
 
 /* --- with friends --- */
-.friends[hidden], .friends > [hidden] { display: none; }
+.copy-room[hidden], .friends[hidden], .friends > [hidden] { display: none; }
 .friends { display: grid; gap: 16px; }
 .friends p { margin: 0; font-size: 0.95rem; }
 .room .room-name { font-size: 2.2rem; font-weight: var(--display-weight); font-stretch: var(--display-width); line-height: 1; letter-spacing: 0.06em; user-select: text; -webkit-user-select: text; }

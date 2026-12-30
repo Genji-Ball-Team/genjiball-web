@@ -29,6 +29,8 @@ export interface Listener {
 }
 const OLD = "The host has another version of the game. Reload the page, both of you.";
 const NOT_DIRECT = "Your browsers couldn't reach each other. Another network on either side usually helps, such as a phone's hotspot, or no VPN.";
+/** Getting into a room takes a few seconds. */
+const PATIENCE = 25_000;
 const nameOf = (name: unknown) => String(name).slice(0, NAME);
 
 export interface Party {
@@ -36,6 +38,8 @@ export interface Party {
   readonly code: string;
   readonly people: Person[];
   readonly match: Match | null;
+  /** Nobody new can join: the server is out of reach. */
+  readonly shut: boolean;
   leave(): void;
 }
 
@@ -43,6 +47,7 @@ export class Hosting implements Party {
   readonly hosting = true;
   code = "";
   match: Host | null = null;
+  shut = false;
   private guests = new Map<number, { peer: Peer; name: string; seat: number; ready: boolean }>();
   private door: Door;
 
@@ -57,7 +62,8 @@ export class Hosting implements Party {
       else if (notice.kind === "gone" && !this.guests.get(notice.id)?.peer.opened) this.guests.get(notice.id)?.peer.close();
     }, (why) => {
       // people who are here can go on without it
-      if (this.guests.size) return;
+      this.shut = true;
+      if (this.guests.size) return on.changed();
       this.leave();
       on.ended(why);
     });
@@ -71,6 +77,7 @@ export class Hosting implements Party {
   }
 
   private meet(id: number, name: string) {
+    if (this.guests.has(id)) return;
     const peer = new Peer((hint) => this.door.note(hint, id), true), guest = { peer, name, seat: -1, ready: false };
     this.guests.set(id, guest);
     peer.onTalk = (message) => {
@@ -85,10 +92,14 @@ export class Hosting implements Party {
     peer.onTick = (bytes) => this.match?.receive(guest.seat, bytes);
     peer.onClose = () => {
       this.guests.delete(id);
-      if (!guest.ready) return;
-      this.match?.leave(guest.seat);
-      this.tellPeople();
-      this.on.changed(`${name} left`);
+      if (guest.ready) {
+        this.match?.leave(guest.seat);
+        this.tellPeople();
+        this.on.changed(`${name} left`);
+      }
+      if (!this.shut || this.guests.size) return;
+      this.leave();
+      this.on.ended(LOST);
     };
   }
   private seat(id: number) {
@@ -116,6 +127,7 @@ export class Hosting implements Party {
       g.seat = -1;
       g.peer.tell({ kind: "stop" } satisfies Talk);
     }
+    this.tellPeople();
   }
   remove(id: number) {
     this.door.remove(id);
@@ -137,9 +149,11 @@ export class Visiting implements Party {
   readonly hosting = false;
   match: Guest | null = null;
   people: Person[] = [];
+  readonly shut = false;
   private door: Door;
   private peer: Peer | null = null;
   private over = false;
+  private late = window.setTimeout(() => this.end(NOT_DIRECT), PATIENCE);
 
   constructor(name: string, readonly code: string, private on: Listener) {
     this.door = new Door(name, code, (notice) => {
@@ -161,6 +175,7 @@ export class Visiting implements Party {
       const talk = message as Talk;
       if (talk?.kind === "old") this.end(OLD);
       else if (talk?.kind === "people" && Array.isArray(talk.people)) {
+        clearTimeout(this.late);
         this.people = talk.people.slice(0, MAX_PLAYERS).map(({ seat, name, wins }, i) => ({ id: i, seat: Number(seat), name: nameOf(name), wins: Number(wins), you: i === talk.you }));
         this.on.changed();
       } else if (talk?.kind === "start" && talk.seats === MAX_PLAYERS && talk.seat > 0 && talk.seat < MAX_PLAYERS) {
@@ -180,6 +195,7 @@ export class Visiting implements Party {
   }
   leave() {
     this.over = true;
+    clearTimeout(this.late);
     this.match = null;
     this.door.close();
     this.peer?.close();

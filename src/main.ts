@@ -253,11 +253,13 @@ const listener: Listener = {
 const friends = new Friends({
   open: (name) => {
     sound.start();
+    if (game) end();
     party = new Hosting(name, listener);
     roster();
   },
   join: (name, code) => {
     sound.start();
+    if (game) end();
     party = new Visiting(name, code, listener);
     roster();
   },
@@ -275,17 +277,20 @@ function leaveRoom() {
   end();
 }
 /** A tab nobody looks at isn't drawn any more, but the game in a room has to go on. */
-if (window.Worker) {
-  let beat = 0;
-  new Worker(new URL("./net/beat.ts", import.meta.url), { type: "module" }).onmessage = () => {
-    const now = performance.now(), gap = now - beat;
-    beat = now;
-    if (!document.hidden || !party || !game) return;
-    owed += Math.min(0.5, gap / 1000);
-    for (; owed >= TICK; owed -= TICK) tick(game);
+let clock: Worker | null = null;
+function keepTime() {
+  clock?.terminate();
+  clock = null;
+  if (!document.hidden || !party) return;
+  clock = new Worker(new URL("./net/beat.ts", import.meta.url), { type: "module" });
+  clock.onmessage = () => {
+    const now = performance.now();
+    if (!party) return keepTime();
+    if (game) for (owed += Math.min(0.5, (now - last) / 1000); owed >= TICK; owed -= TICK) tick(game);
     last = now;
   };
 }
+addEventListener("visibilitychange", keepTime);
 
 // --- the last seconds again ---
 
