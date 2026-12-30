@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Genji Ball",
+  "short_name": "Genji Ball",
+  "description": "Genji Ball in the browser, against bots or with friends.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#080c0d",
+  "theme_color": "#080c0d",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "Play with friends", "url": "/#friends", "icons": [{ "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png" }] }],
+  "screenshots": [
+    { "src": "/app/upright.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "A round on a phone" },
+    { "src": "/app/wide.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "A round on a computer" }
+  ]
+}

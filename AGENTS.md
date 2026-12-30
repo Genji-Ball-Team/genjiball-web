@@ -68,5 +68,9 @@ Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
 - Measure with `tools/perf.mjs`, on a copy of the folder with its own Vite: the dev server reloads whenever someone saves.
 - **Security headers** are in `public/_headers`. The dev server doesn't send them: after loading something new (a font, another
   site, a blob), try the build with `npx wrangler dev`.
+- **On phones** (`src/phone.ts`): an icon on the home screen (`public/app.webmanifest`), solo without internet (`public/sw.js`, only in the build; the page
+  itself always comes from the server first, or rooms would see an old version), the screen stays on, a buzz on Android. Keep parts clear of the notch with
+  `--off-top` and the others in style.css. A new file in `public/` that the game needs goes in the list in `sw.js`.
+- **Nothing of Blizzard's**: no Overwatch art, sounds or characters. The menu and the README say the game isn't theirs.
 - **Copy** is plain and short.
 - Check pictures with `npm run shots`, headless only.

@@ -2,7 +2,7 @@
 # style-src: the <style> in every @genji-ball-team/ui component, and styles set per element.
 # connect-src: the fighter's model, the sounds, the rooms (older Safari doesn't take 'self' for wss:), and the reports of Cloudflare's visitor count.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' wss://game.genjiball.us blob: data: https://cloudflareinsights.com; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' wss://game.genjiball.us blob: data: https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

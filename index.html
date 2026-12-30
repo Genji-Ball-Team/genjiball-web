@@ -16,6 +16,12 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="apple-touch-icon" href="./app/apple-180.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Genji Ball" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="preload" href="./fighter.glb" as="fetch" crossorigin />
     <script type="module" src="/src/main.ts"></script>
   </head>
@@ -39,6 +45,7 @@
         <gb-button class="open-settings">Settings</gb-button>
       </div>
       <gb-button class="open-friends" id="friends-now">Play with friends</gb-button>
+      <div class="fingers"><gb-button variant="ghost" id="install">Add to home screen</gb-button><p id="install-how" role="status" hidden></p></div>
       <p class="note" role="status"></p>
       <p id="from-link" role="status" hidden>Set up by a link. <button type="button" id="undo-link">Undo</button></p>
       <dl class="keys mouse">
@@ -52,6 +59,7 @@
         <div><dt>Replay</dt><dd data-keys="replay"></dd></div>
         <div class="full"><dt>Full screen</dt><dd data-keys="full"></dd></div>
       </dl>
+      <p class="legal">Not affiliated with or endorsed by Blizzard Entertainment. The fighters are our own and not the character Genji.</p>
     </form>
 
     <section id="paused" class="side" aria-labelledby="paused-title">
@@ -88,6 +96,7 @@
           <gb-field label="Ball mark"><input type="checkbox" role="switch" id="marks" /></gb-field>
           <gb-field label="Screen shake"><input type="checkbox" role="switch" id="shake" /></gb-field>
           <gb-field label="First person"><input type="checkbox" role="switch" id="first" /></gb-field>
+          <gb-field label="Vibration" class="buzz"><input type="checkbox" role="switch" id="buzz" /></gb-field>
         </div>
         <div class="pick small">
           <label for="fov">Field of view</label><output for="fov" id="fov-now"></output>

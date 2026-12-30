@@ -19,6 +19,8 @@ export interface Picks extends Choice {
   /** The bubble in the middle, and what helps you see: the ring under who you aim at, the ball's mark on the floor. */
   bubble: boolean; aims: boolean; marks: boolean;
   shake: boolean;
+  /** On phones that can. */
+  buzz: boolean;
   /** Percent. */
   volume: number; hum: number;
   quality: Quality;
@@ -38,10 +40,10 @@ const SLIDERS = {
   bots: String, speed: String, sens: (n: number) => n.toFixed(1), touchSens: (n: number) => `${n}%`, fov: (n: number) => `${n}°`,
   distance: (n: number) => `${n.toFixed(1)} m`, volume: (n: number) => `${n}%`, hum: (n: number) => `${n}%`,
 };
-const SWITCHES = ["bubble", "aims", "marks", "shake", "first", "invert"] as const;
+const SWITCHES = ["bubble", "aims", "marks", "shake", "first", "invert", "buzz"] as const;
 const picks: Picks = {
   bots: 3, speed: 60, sound: true, keys: defaults(), rules: { ...DEFAULTS }, sens: 5, touchSens: 100, invert: false,
-  fov: 103, distance: 3.7, first: false, bubble: true, aims: true, marks: true, shake: true, volume: 100, hum: 100,
+  fov: 103, distance: 3.7, first: false, bubble: true, aims: true, marks: true, shake: true, buzz: true, volume: 100, hum: 100,
   quality: "auto", level: -1, resolution: 100, smooth: true, shadows: true, glow: true, rate: false, full: false,
   crosshair: { ...USUAL }, layout: empty(),
 };

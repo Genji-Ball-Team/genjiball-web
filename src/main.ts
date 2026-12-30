@@ -2,6 +2,7 @@ import "@genji-ball-team/ui/button.js";
 import { MathUtils, Vector3 } from "three";
 import { Input, facingOf } from "./input.ts";
 import { Replay, enough } from "./replay/replay.ts";
+import { buzz, canBuzz, catchBack, keepOffline, offerIcon, playing, stayOn } from "./phone.ts";
 import { Hosting, Visiting, type Listener, type Party } from "./net/party.ts";
 import type { Match } from "./net/match.ts";
 import { Tape } from "./replay/tape.ts";
@@ -28,8 +29,8 @@ import { Stage } from "./view/stage.ts";
 import { createWorld } from "./view/world.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
-/** Played with fingers. At first a guess, then whatever pressed last outside a round: a tablet can have a mouse too. */
-let touch = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+/** Played with fingers. At first a guess, then whatever pressed last outside a round: a tablet can have a mouse too, and a phone a pen. */
+let touch = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPod/.test(navigator.userAgent);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 document.body.toggleAttribute("data-touch", touch);
 await document.fonts.load("800 40px Saira");
@@ -140,7 +141,9 @@ function go(to: Screen) {
   document.body.dataset.screen = to;
   lineup.show(to === "menu");
   arrange();
+  void stayOn(touch && to === "play");
   if (to === "play") {
+    if (touch) playing();
     settings.panel.close();
     friends.panel.close();
     return rules.panel.close();
@@ -384,6 +387,10 @@ input.onPress = (what) => {
 };
 input.addTouch($("stick"), { touchDeflect: $("deflect"), touchDash: $("dash"), touchPower: $("power"), touchJump: $("touch-jump") });
 addEventListener("visibilitychange", () => document.hidden && pause());
+catchBack(pause);
+offerIcon();
+keepOffline();
+document.querySelector<HTMLElement>(".buzz")!.hidden = !canBuzz;
 // Ctrl + W closes the tab, and crouching while running is Ctrl + W
 addEventListener("beforeunload", (e) => (screen === "play" || (party?.hosting && party.people.length > 1)) && !touch && e.preventDefault());
 
@@ -409,6 +416,7 @@ function tick(g: Match) {
 }
 function announce(g: Match) {
   for (const e of g.events) {
+    if (picks.buzz && touch && "player" in e && e.player === g.you && (e.kind === "deflect" || e.kind === "out")) buzz(e.kind === "out" ? 90 : 15);
     if (e.kind === "spawn") fought = true;
     else if (e.kind === "duel") {
       if (g.you.alive) input.lookAlong(party ? towards(g.you.body.at, [0, g.you.body.at[1], 0]) : g.you.body.facing);

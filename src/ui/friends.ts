@@ -2,6 +2,7 @@
 import "@genji-ball-team/ui/field.js";
 import type { GbButton } from "@genji-ball-team/ui/button.js";
 import { NAME, type Party } from "../net/party.ts";
+import { canShare, share } from "../phone.ts";
 import { copy } from "./link.ts";
 import { Panel } from "./panel.ts";
 import { make } from "./parts.ts";
@@ -39,10 +40,12 @@ export class Friends {
     for (const button of document.querySelectorAll<HTMLElement>(".leave-room")) button.addEventListener("click", () => on.leave());
     for (const box of this.lets) box.addEventListener("change", () => on.let(box.checked));
     for (const button of document.querySelectorAll<HTMLElement>(".copy-room")) {
+      if (canShare) button.textContent = "Send link";
       const text = button.textContent;
       let back = 0;
       button.addEventListener("click", async () => {
         const to = this.link;
+        if (canShare) return share(to);
         if (!(await copy(to))) return void prompt("Copy this link", to);
         button.textContent = "Copied";
         clearTimeout(back);

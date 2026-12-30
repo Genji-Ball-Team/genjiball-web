@@ -19,3 +19,7 @@ To open the dev server by another name than localhost, put that name in `DEV_HOS
 
 Built with TypeScript, Vite, Three.js and [@genji-ball-team/ui](https://github.com/Genji-Ball-Team/genjiball-ui). `test/` replays
 recordings from Overwatch to check that the ball and the movement are the same. Where everything is: [AGENTS.md](AGENTS.md).
+
+## Not Blizzard's
+
+Not affiliated with or endorsed by Blizzard Entertainment. The fighters are our own and not the character Genji.
