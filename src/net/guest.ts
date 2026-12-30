@@ -11,6 +11,7 @@ import { BallShown, copyOf } from "./ball.ts";
 import type { Fighting, Match } from "./match.ts";
 import { MOST_INPUTS, NOBODY, readSnapshot, rounded, writeInputs, type Noted, type Snapshot } from "./protocol.ts";
 import { setState } from "./state.ts";
+import { Walk } from "./walk.ts";
 
 /** How many of your own ticks are kept to compare. */
 const PAST = 256;
@@ -54,7 +55,7 @@ class Mirror extends Game {
 }
 
 /** One of the others, as drawn. */
-interface Face extends Actor { gone: boolean; abilities: { down: boolean; times: Abilities["times"] }; body: { at: Vec; velocity: Vec; facing: Vec; grounded: boolean; crouching: boolean; dashing: boolean } }
+interface Face extends Actor { gone: boolean; walk: Walk; /** How far they go in a tick. */ move: Vec; abilities: { down: boolean; times: Abilities["times"] }; body: { at: Vec; velocity: Vec; facing: Vec; grounded: boolean; crouching: boolean; dashing: boolean } }
 interface Past { n: number; input: Input; at: Vec; velocity: Vec; deflectWait: number; dashWait: number; flight: number; ball: Vec | null }
 
 /** Snapshots and events kept, about four seconds of them. */
@@ -100,7 +101,7 @@ export class Guest implements Match {
     mirror.chase(null, -1);
     this.shown = new BallShown(rules);
     this.faces = mirror.players.map(({ id }): Face => ({
-      id, alive: false, gone: true, abilities: { down: false, times: me.abilities.times },
+      id, alive: false, gone: true, walk: new Walk(), move: [0, 0, 0], abilities: { down: false, times: me.abilities.times },
       body: { at: [0, 0, 0], velocity: [0, 0, 0], facing: [0, 0, 1], grounded: true, crouching: false, dashing: false },
     }));
     const guest = this;
@@ -171,6 +172,7 @@ export class Guest implements Match {
     if (world.target === you.id && world.ball && world.flight <= this.mine) {
       mirror.chase(copyOf(world.ball), world.flight);
       mirror.patience = world.flown ? 0 : Infinity;
+      mirror.astray = world.astray;
     } else if (mirror.target) mirror.chase(null, world.flight);
     const { flight } = mirror;
     for (const p of this.past) {
@@ -247,6 +249,8 @@ export class Guest implements Match {
       face.alive = player.alive = a.alive;
       face.gone = a.gone;
       body.at = far ? a.at : mix(a.at, b.at, part);
+      if (next !== now) face.move = far ? [0, 0, 0] : mul(sub(b.at, a.at), 1 / (next.tick - now.tick));
+      face.walk.step(body.at, face.move);
       body.facing = unit(mix(a.facing, b.facing, part));
       const moved = mul(sub(body.at, was), 1 / TICK);
       body.velocity = len(moved) > 80 ? [0, 0, 0] : mix(body.velocity, moved, 0.35);
@@ -260,6 +264,7 @@ export class Guest implements Match {
     this.due = this.due.filter((e) => e.tick > this.clock);
     for (const e of due) this.happen(e, world.speed);
   }
+  drawnAt = (p: { id: number }) => (p.id === this.you.id ? undefined : this.faces[p.id].walk.at);
   private happen({ kind, at, player, by }: Noted, speed: number) {
     const { you, players } = this, p = players[player];
     if (p === you && OWN.has(kind)) return void (kind === "deflect" && (you.fastest = Math.max(you.fastest, speed)));

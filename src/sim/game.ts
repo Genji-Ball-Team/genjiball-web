@@ -106,6 +106,8 @@ export class Game {
   private waited = 0;
   private after: Player | null = null;
   private over = false;
+  /** Between a round being set up and its start. */
+  private starting = false;
   private tick = 0;
   /** Happened between two ticks. */
   private news: GameEvent[] = [];
@@ -339,8 +341,9 @@ export class Game {
 
   private startRound() {
     this.pickTarget();
+    this.starting = true;
     this.wait(0.1, () => {
-      this.over = false;
+      this.over = this.starting = false;
       this.counting = true;
       this.countdown = this.rules.countdown;
       for (const p of this.players) {
@@ -367,9 +370,12 @@ export class Game {
 
   /** Without a winner it just starts over. */
   endRound(winner: Player | null = null) {
-    if (this.over) return;
+    if (this.over && !this.starting) return;
     this.over = true;
-    this.duel = false;
+    this.duel = this.starting = false;
+    // nothing of the old round still happens
+    this.later = [];
+    for (const p of this.players) p.held = null;
     if (!winner) {
       this.removeBall();
       this.target = null;
@@ -377,7 +383,8 @@ export class Game {
     for (const p of this.players) p.power.reset();
     this.wait(0.25, () => {
       this.counting = false;
-      if (winner) this.events.push({ kind: "won", player: winner });
+      // unless they left, and someone else is in their place
+      if (winner?.wins) this.events.push({ kind: "won", player: winner });
       this.wait(this.rules.winPause, () => {
         for (const p of this.players) {
           if (p.gone) continue;

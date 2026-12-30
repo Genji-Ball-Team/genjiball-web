@@ -25,6 +25,8 @@ export interface Actor {
 export interface Played {
   readonly players: readonly Actor[];
   readonly you: Actor;
+  /** Where to draw someone, when that's not just where they are. */
+  drawnAt?(p: Actor): Vec | undefined;
   target: Actor | null;
   ball: { at: Vec } | null;
   speed: number;
@@ -100,7 +102,7 @@ export class Show {
     for (const p of game.players) if (p.alive && !this.shown.has(p)) this.enter(p, false);
     for (const [p, s] of this.shown) {
       s.from.copy(s.to);
-      s.to.fromArray(p.body.at);
+      s.to.fromArray(game.drawnAt?.(p) ?? p.body.at);
       if (s.from.distanceTo(s.to) > TELEPORT) s.from.copy(s.to);
     }
     const was = this.ballTo;

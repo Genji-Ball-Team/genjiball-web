@@ -39,7 +39,8 @@ function readInput(r: Reader): Input {
   const way = facing(r.u16() / YAW, r.i16() / PITCH), on = r.u8(), has = (i: number) => !!(on & (1 << i));
   return { seen, aim: aim === NOBODY ? -1 : aim, left, forward, facing: way, crouch: has(0), jump: has(1), hold: has(2), deflect: has(3), dash: has(4), power: has(5) };
 }
-const once = new Writer();
+/** For every message: sending one copies it. */
+const out = new Writer(), once = new Writer();
 /** As the host will read it. The guest has to play by the same rounded numbers. */
 export function rounded(input: Input): Input {
   once.length = 0;
@@ -48,7 +49,8 @@ export function rounded(input: Input): Input {
 }
 
 export function writeInputs({ newest, got, lost, inputs }: Inputs): Uint8Array<ArrayBuffer> {
-  const w = new Writer();
+  const w = out;
+  w.length = 0;
   w.u8(INPUTS);
   w.u32(newest);
   w.u32(got);
@@ -86,6 +88,8 @@ export interface Own { after: number; at: Vec; velocity: Vec; deflectWait: numbe
 export interface Noted { tick: number; kind: GameEvent["kind"]; at: Vec; player: number; /** Whoever sent the ball. For a bounce: who it was after. */ by: number }
 export interface Snapshot { tick: number; own: Own; events: Noted[]; world: World }
 
+/** Only something to see or hear: with too much to tell, these are left out first. */
+const SMALL = new Set<GameEvent["kind"]>(["dash", "swing", "bounce", "skim", "pad"]);
 const KINDS: readonly GameEvent["kind"][] = ["round", "duel", "spawn", "deflect", "dash", "swing", "bounce", "skim", "pad", "power", "sleep", "left", "out", "won"];
 
 export function writeWorld(w: Writer, { counting, countdown, target, flight, flown, speed, ball, astray, players }: World) {
@@ -128,7 +132,8 @@ function readWorld(r: Reader): World {
 
 /** `world` was written once, for everyone. */
 export function writeSnapshot(tick: number, own: Own, events: readonly Noted[], world: Writer): Uint8Array<ArrayBuffer> {
-  const w = new Writer();
+  const w = out;
+  w.length = 0;
   w.u8(SNAPSHOT);
   w.u32(tick);
   w.u32(own.after);
@@ -139,7 +144,7 @@ export function writeSnapshot(tick: number, own: Own, events: readonly Noted[], 
   w.u8(bits(own.held));
   w.u8(own.state?.length ?? 0);
   for (let i = 0; i < (own.state?.length ?? 0); i++) w.f32(own.state![i]);
-  const late = events.slice(-MOST_EVENTS);
+  const late = (events.length > MOST_EVENTS ? events.filter((e) => !SMALL.has(e.kind)) : events).slice(-MOST_EVENTS);
   w.u8(late.length);
   for (const e of late) {
     w.u8(KINDS.indexOf(e.kind));

@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { Guest } from "../src/net/guest.ts";
 import { Host } from "../src/net/host.ts";
-import { readInputs, readSnapshot, rounded, writeInputs } from "../src/net/protocol.ts";
+import { Writer } from "../src/net/bytes.ts";
+import { readInputs, readSnapshot, rounded, writeInputs, writeSnapshot, writeWorld, type Noted } from "../src/net/protocol.ts";
 import { setState, stateOf } from "../src/net/state.ts";
 import { Game, type Input } from "../src/sim/game.ts";
 import { Random, dist, sub, towards, type Vec } from "../src/sim/math.ts";
@@ -43,7 +44,7 @@ class Person {
     const facing = next ? towards(me.at, next.body.at) : me.facing;
     // back from the edge
     const out = Math.max(Math.abs(me.at[0]), Math.abs(me.at[2])) > 15;
-    return { ...(out ? { left: 0, forward: 1 } : this.way), facing: out && !near ? towards(eye, [0, 1.2, 0]) : facing, crouch: false, jump: false, hold: false, dash: false, power: false, deflect: near && this.random.next() < 0.7 };
+    return { ...(out ? { left: 0, forward: 1 } : this.way), facing: out && !near ? towards(eye, [0, 1.2, 0]) : facing, crouch: false, jump: false, hold: false, dash: false, power: g.rules.ability !== "none" && this.random.next() < 0.01, deflect: near && this.random.next() < 0.7 };
   }
 }
 
@@ -191,6 +192,91 @@ it.each([["fast", 200, DEFAULTS], ["another motion", 80, { ...DEFAULTS, motion: 
     const there = host.players[g.you.id];
     if (g.you.alive && there.alive) expect(dist(g.you.body.at, there.body.at)).toBeLessThan(4);
   }
+});
+
+/** A host and a guest without anything lost, `between` runs every tick. */
+function pair(seed: number, bots: number, ticks: number, between: (t: number, host: Host, guest: Guest, seat: number) => void, hears: (t: number) => boolean = () => true) {
+  let t = 0;
+  const host = new Host(bots, 60, { seed }), p = host.join((bytes) => guest.receive(bytes.slice()))!;
+  const guest: Guest = new Guest(p.id, host.players.length, { ...DEFAULTS }, (bytes) => hears(t) && host.receive(p.id, bytes.slice()));
+  for (; t < ticks; t++) {
+    host.step(null);
+    guest.step(null);
+    between(t, host, guest, p.id);
+  }
+}
+it("goes on after a long time without a word", () => {
+  const seen: number[] = [];
+  pair(29, 1, 1500, (t, host, _g, seat) => t % 100 === 99 && seen.push(host.players[seat].body.at.length + (host as unknown as { guests: Map<number, { after: number }> }).guests.get(seat)!.after), (t) => t < 500 || t >= 900);
+  expect(seen.at(-1)! - seen.at(-2)!).toBe(100);
+});
+it("nobody wins a round by someone coming in, at whatever moment", () => {
+  for (let at = 0; at < 420; at += 3) {
+    const host = new Host(1, 60, { seed: 29 });
+    for (let t = 0; t < at; t++) host.step(null);
+    const { rounds } = host, p = host.join(() => {})!;
+    let started = 0;
+    for (let t = 0; t < 260 && !(t && host.ball); t++) {
+      host.step(null);
+      started += host.events.filter((e) => e.kind === "round").length;
+    }
+    expect([at, host.rounds, started, p.alive]).toEqual([at, rounds, 1, true]);
+  }
+});
+it("someone who never says anything doesn't hold up the round", () => {
+  const host = new Host(1, 60, { seed: 2 });
+  host.join(() => {});
+  for (let t = 0; t < 4000; t++) host.step(null);
+  expect(host.rounds).toBeGreaterThan(2);
+});
+it("a win stays with whoever won, not with their seat", () => {
+  let won = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const host = new Host(1, 60, { seed }), p = host.join(() => {})!;
+    let told = 0;
+    for (let t = 0; t < 4000 && !p.wins && !host.you.wins; t++) host.step(null);
+    if (!p.wins) continue;
+    won++;
+    host.leave(p.id);
+    expect(host.join(() => {})).toBe(p);
+    for (let t = 0; t < 100; t++) {
+      host.step(null);
+      told += host.events.filter((e) => e.kind === "won").length;
+    }
+    expect(told).toBe(0);
+  }
+  expect(won).toBeGreaterThan(2);
+});
+it("when it's full, the round goes on", () => {
+  const host = new Host(1, 60, { seed: 5 });
+  for (let i = 0; i < 11; i++) host.join(() => {});
+  for (let t = 0; t < 2000 && !host.game.ball; t++) host.step(null);
+  expect(host.game.ball).not.toBe(null);
+  expect(host.join(() => {})).toBe(null);
+  expect(host.game.ball).not.toBe(null);
+});
+it("leaves out small things first when there's too much to tell", () => {
+  const host = new Host(1, 60, { seed: 1 });
+  let last: Uint8Array | null = null;
+  host.join((bytes) => (last = bytes.slice()));
+  host.step(null);
+  const { own, world } = readSnapshot(last!)!, w = new Writer();
+  writeWorld(w, world);
+  const events: Noted[] = Array.from({ length: 90 }, (_, i) => ({ tick: 100, kind: i === 0 ? "out" : i === 1 ? "won" : "swing", at: [0, 0, 0], player: 1, by: 2 }));
+  expect(readSnapshot(writeSnapshot(100, own, events, w).slice())!.events.map((e) => e.kind)).toEqual(["out", "won"]);
+});
+it("others walk evenly on a bad line", () => {
+  const steps: number[] = [], was: (Vec | null)[] = [null, null];
+  play({
+    line: { delay: 6, jitter: 4, loss: 0.03 }, bots: 1, ticks: 6000,
+    check: (host, [guest]) => [[host, guest.you], [guest, host.you]].forEach(([g, p], i) => {
+      const there = (g as Host).players[(p as { id: number }).id], at = (g as Host).drawnAt(there)!, before = was[i];
+      was[i] = there.alive ? [...at] : null;
+      if (before && there.alive) steps.push(dist(before, at));
+    }),
+  });
+  // but for being put somewhere else
+  expect(steps.filter((s) => s > 0.6 && s < 3).length / steps.length).toBeLessThan(0.002);
 });
 
 it("twelve can play, and leave", () => {

@@ -6,9 +6,10 @@ import { DEFAULTS, type Rules } from "../sim/rules.ts";
 import { BallShown } from "./ball.ts";
 import { Writer } from "./bytes.ts";
 import type { Match } from "./match.ts";
-import type { Vec } from "../sim/math.ts";
+import { TICK, mul, type Vec } from "../sim/math.ts";
 import { NOBODY, readInputs, writeSnapshot, writeWorld, type Noted, type Seen } from "./protocol.ts";
 import { stateOf } from "./state.ts";
+import { Walk } from "./walk.ts";
 
 /** Inputs kept in hand, so that one that comes a little late isn't missed. */
 const SPARE = 1;
@@ -47,6 +48,7 @@ interface Remote {
   /** They get their whole state until they have a snapshot from this tick on. */
   changed: number;
   now: (Input | null)[];
+  walk: Walk;
 }
 
 export class Host implements Match {
@@ -76,7 +78,8 @@ export class Host implements Match {
   /** Someone new, in a bot's place while there are any. Null when all 12 seats are taken. The round starts over, so nobody has to wait. */
   join(send: Remote["send"]): Player | null {
     const player = this.game.join();
-    if (player) this.guests.set(player.id, { player, send, inputs: new Map(), after: 0, last: null, started: false, silent: 0, crowded: 0, credit: 0, got: this.tick, lost: false, changed: this.tick + 1, now: [] });
+    if (!player) return null;
+    this.guests.set(player.id, { player, send, inputs: new Map(), after: 0, last: null, started: false, silent: 0, crowded: 0, credit: 0, got: this.tick, lost: false, changed: this.tick + 1, now: [], walk: new Walk() });
     this.game.endRound();
     return player;
   }
@@ -100,7 +103,7 @@ export class Host implements Match {
     guest.lost = message.lost;
     inputs.forEach((input, i) => {
       const n = newest - inputs.length + 1 + i;
-      if (n > guest.after && n <= guest.after + 10 * FULL) guest.inputs.set(n, input);
+      if (n > guest.after) guest.inputs.set(n, input);
     });
   }
 
@@ -118,9 +121,11 @@ export class Host implements Match {
     while (this.noted.length && this.noted[0].tick < this.tick - MEMORY) this.noted.shift();
     // with all of you out nobody waits for the bots
     if (this.guests.size && game.players.every((p) => p.gone || p.bot || !p.alive)) game.endRound();
+    for (const { walk, player: { body } } of this.guests.values()) walk.step(body.at, mul(body.velocity, TICK));
     this.show();
     this.tell();
   }
+  drawnAt = (p: { id: number }) => this.guests.get(p.id)?.walk.at;
   private show() {
     const { game, shown } = this;
     shown.know(game.ball, game.flight, game.flown, game.flown, game.target ? this.lag(game.target) : 0);
@@ -169,12 +174,11 @@ function take(guest: Remote): (Input | null)[] {
     for (const n of inputs.keys()) if (n < keep) inputs.delete(n);
   }
   if (!inputs.has(guest.after + 1) && inputs.size) guest.after = Math.min(...inputs.keys()) - 1; // some are lost for good
-  if (!guest.started) {
-    if (inputs.size <= SPARE) return [];
+  if (!guest.started && inputs.size > SPARE) {
     guest.started = true;
     guest.credit = USUAL;
   }
-  if (!inputs.size) {
+  if (!guest.started || !inputs.size) {
     if (++guest.silent < SILENT && guest.credit < FULL - 1) return [];
     guest.credit = Math.max(0, guest.credit - 1);
     return [guest.last && { ...guest.last, left: 0, forward: 0, jump: false, deflect: false, dash: false, power: false, hold: false }];

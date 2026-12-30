@@ -37,6 +37,7 @@ Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
   host plays exactly the inputs they send, one by one, and holds the ball until they have seen it coming (`patience` in `sim/game.ts`).
   After a deflect the ball is drawn a bit slower so that it arrives together with the real one (`net/ball.ts`). So nothing jumps and what
   you saw is what counts. `test/net.test.ts` plays over a made-up bad network; `tools/rooms.mjs` with real browsers (needs `npm run rooms`).
+  The others are drawn walking on evenly (`net/walk.ts`), never straight from what came in: that comes in bursts.
   Anything new a player carries from tick to tick is sent by itself (`net/state.ts` walks the fields), but keep every field there from the start.
 - **What a guest sends may be anything.** The host only takes inputs from it. Names are text, never HTML.
   A guest who falls behind for long is played without inputs (`credit` in `net/host.ts`), or they could slow the ball down. Removing someone closes
