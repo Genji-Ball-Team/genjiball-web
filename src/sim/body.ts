@@ -58,6 +58,13 @@ export class Body {
     this.stop();
     this.rooted = 0;
   }
+  /** Online: someone else, as they were last seen. */
+  pose(at: Vec, facing: Vec, dashing: boolean) {
+    this.at = at;
+    this.facing = facing;
+    this.velocity = [0, 0, 0];
+    this.dashLeft = Number(dashing);
+  }
   put(at: Vec) {
     this.at = [...at];
     this.velocity = [0, 0, 0];
@@ -245,7 +252,8 @@ class Water {
   private deep = new Rule(0.008);
   private leaves = new Rule(0, false);
   private ashore = new Rule(0, false);
-  private last?: { at: Vec; vy: number; dashing: boolean };
+  private fresh = true;
+  private last: { at: Vec; vy: number; dashing: boolean } = { at: [0, 0, 0], vy: 0, dashing: false };
   private far: number;
 
   constructor(private rules: Rules) {
@@ -254,7 +262,8 @@ class Water {
 
   step(body: Body) {
     // most rules see the state of a tick ago
-    const { at: p, vy, dashing } = this.last ?? { at: body.at, vy: body.velocity[1], dashing: body.dashing };
+    const { at: p, vy, dashing } = this.fresh ? { at: body.at, vy: body.velocity[1], dashing: body.dashing } : this.last;
+    this.fresh = false;
     const sinking = vy <= 0 && !dashing;
     const float = (on: boolean) => {
       this.floating = on;

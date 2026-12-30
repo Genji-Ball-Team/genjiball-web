@@ -1,4 +1,4 @@
-// The extra abilities (v1.3.3's "custom abilities", src/features/abilities.opy), for you only: its bot has none. The fourth,
+// The extra abilities (v1.3.3's "custom abilities", src/features/abilities.opy), for people only: its bot has none. The fourth,
 // "critical slash", is left out: the rule that speeds the ball up is switched off in v1.3.3, so it does nothing there.
 import { wallAt } from "./ball.ts";
 import type { Game, Player } from "./game.ts";
