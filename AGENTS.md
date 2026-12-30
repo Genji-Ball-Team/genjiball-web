@@ -1,7 +1,8 @@
 # Genji Ball for the web: notes for coding agents
 
 A new game from 2026-12-30: TypeScript, Vite, Three.js and `@genji-ball-team/ui` for colours, font and buttons.
-Local only: no remote, no push, no publishing, no deploy unless the user asks.
+Live at game.genjiball.us. `npm run deploy` checks, builds and uploads it (`wrangler.toml`): ask before deploying, and only to the
+Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
 
 ## Where things are
 
@@ -29,7 +30,7 @@ Local only: no remote, no push, no publishing, no deploy unless the user asks.
   nothing while you play) and gives it back as a `Film`, which `view/show.ts` draws like a game: it only knows `Played`. Something
   new that `Show` reads from a game has to go on the tape too. `video.ts` films the canvas while the replay plays.
 - **Links** (`ui/link.ts`): the bots, starting speed and every changed rule after the `#`. Renaming a rule breaks old links.
-  The dev address is http, where browsers have no clipboard API: `copy` has the old way as well.
+  A dev address on http has no clipboard API: `copy` has the old way as well.
 - **The HUD** (`ui/layout.ts`, `ui/editor.ts`): style.css has the usual places, a moved part gets inline styles instead. Fingers have
   their own layouts, upright and sideways. A new part needs its line in `PARTS`. The crosshair is in `ui/crosshair.ts`.
 - **The bots** follow the rules of v1.3.3's own bot. Never show a name for them, only "bots". With several, rounds get
@@ -45,5 +46,7 @@ Local only: no remote, no push, no publishing, no deploy unless the user asks.
   (`Stage.warm`): a new effect or material has to be in the scene by then, or be passed to it.
 - **Any frame rate** from 30 to 240 and up must look the same: ease with `1 - Math.exp(-rate * dt)`, never a fixed share per frame.
 - Measure with `tools/perf.mjs`, on a copy of the folder with its own Vite: the dev server reloads whenever someone saves.
+- **Security headers** are in `public/_headers`. The dev server doesn't send them: after loading something new (a font, another
+  site, a blob), try the build with `npx wrangler dev`.
 - **Copy** is plain and short.
-- Check pictures with `npm run shots`. Headless only on this Mac.
+- Check pictures with `npm run shots`, headless only.

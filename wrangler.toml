@@ -1,0 +1,12 @@
+name = "genjiball-web"
+compatibility_date = "2026-12-30"
+# The Genji Ball Cloudflare account (the genjiball.us zone). Pinned so a deploy never goes to whatever
+# other account wrangler is logged into.
+account_id = "c212ad20cc4f4b5382766735f57b91c3"
+routes = [{ pattern = "game.genjiball.us", custom_domain = true }]
+workers_dev = false
+preview_urls = false
+
+# Only files, no Worker code. `npm run build` makes them.
+[assets]
+directory = "dist"

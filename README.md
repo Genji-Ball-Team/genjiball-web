@@ -1,13 +1,19 @@
 # Genji Ball for the web
 
-Genji Ball v1.3.3 in the browser, against 1 to 11 bots. You pick how many, the ball's starting speed and v1.3.3's rules.
-View, controls, keys, graphics and sound are in the settings.
+[Genji Ball](https://github.com/Genji-Ball-Team/GenjiBall-CE) v1.3.3 in the browser, against 1 to 11 bots: **[game.genjiball.us](https://game.genjiball.us)**
+
+You pick how many bots, the ball's starting speed and v1.3.3's rules, and can send all of it to someone as a link. The last
+15 seconds can be watched again and saved as a video. View, keys, HUD, crosshair, graphics and sound are in the settings.
 
 ```
 npm ci
-npm run dev        # http://localhost:4143 (on this Mac: devdash start genjiball-web)
+npm run dev        # http://localhost:4143
 npm run check      # types, tests, build
 npm run shots      # pictures of every screen in shots/, needs the dev server
+npm run deploy     # checks, then uploads to game.genjiball.us
 ```
 
-Rounds go on until you leave. Once you're out, Space skips to the next round.
+To open the dev server by another name than localhost, put that name in `DEV_HOSTS`.
+
+Built with TypeScript, Vite, Three.js and [@genji-ball-team/ui](https://github.com/Genji-Ball-Team/genjiball-ui). `test/` replays
+recordings from Overwatch to check that the ball and the movement are the same. Where everything is: [AGENTS.md](AGENTS.md).
