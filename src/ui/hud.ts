@@ -1,0 +1,81 @@
+// What's on screen while you play.
+import { Vector3, type PerspectiveCamera } from "three";
+import { DASH_COOLDOWN, LOCK_TICKS } from "../sim/abilities.ts";
+import type { Game } from "../sim/game.ts";
+import { ticks } from "../sim/math.ts";
+
+const $ = (id: string) => document.getElementById(id)!;
+const DOWN = ticks(1);
+
+export class Hud {
+  private hud = $("hud");
+  private alive = $("alive");
+  private message = $("message");
+  private arrow = $("arrow");
+  private speed = $("ball-speed");
+  private frames = $("frames");
+  private counted = 0;
+  private since = 0;
+  private hide = 0;
+  private texts = new Map<Element, string>();
+
+  open(game: Game) {
+    this.alive.replaceChildren(...game.players.map(() => document.createElement("i")));
+    this.message.classList.remove("on");
+  }
+  say(text: string, seconds = 1.8) {
+    this.message.textContent = text;
+    this.message.classList.add("on");
+    clearTimeout(this.hide);
+    this.hide = window.setTimeout(() => this.message.classList.remove("on"), seconds * 1000);
+  }
+  private text(element: Element, text: string) {
+    if (this.texts.get(element) === text) return;
+    this.texts.set(element, text);
+    element.textContent = text;
+  }
+
+  update(game: Game, camera: PerspectiveCamera, ball: Vector3 | null) {
+    const { you, players, target } = game;
+    players.forEach((p, i) => (this.alive.children[i].className = p.alive ? (p === target && game.ball ? "target" : "") : "out"));
+    const label = `${game.living.length} of ${players.length} still in`;
+    if (this.alive.getAttribute("aria-label") !== label) this.alive.setAttribute("aria-label", label);
+    this.text($("score"), game.rounds ? `Won ${you.wins} of ${game.rounds} ${game.rounds === 1 ? "round" : "rounds"}` : "");
+    this.hud.classList.toggle("watching", !you.alive);
+    this.text(this.speed, game.ball ? game.speed.toFixed(0) : "");
+    this.speed.classList.toggle("yours", target === you && !!game.ball);
+
+    const can = you.abilities;
+    this.ability($("deflect"), can.deflecting, can.deflectWait, can.down ? DOWN : LOCK_TICKS);
+    this.ability($("dash"), you.body.dashing, can.dashWait, DASH_COOLDOWN);
+    this.point(camera, target === you && you.alive ? ball : null);
+  }
+  /** Counts frames, and shows how many there were every half second. */
+  rate(now: number) {
+    this.counted++;
+    const passed = now - this.since;
+    if (passed < 500) return;
+    // the first count began before it was shown
+    if (passed < 1000) this.text(this.frames, `${Math.round((this.counted * 1000) / passed)} fps`);
+    this.since = now;
+    this.counted = 0;
+  }
+  noRate() {
+    this.text(this.frames, "");
+  }
+  private ability(box: HTMLElement, on: boolean, wait: number, full: number) {
+    box.classList.toggle("on", on);
+    box.classList.toggle("wait", !on && wait > 0);
+    box.style.setProperty("--ready", String(1 - Math.min(1, wait / full)));
+  }
+  /** Points to the ball when it's after you and out of view. */
+  private point(camera: PerspectiveCamera, ball: Vector3 | null) {
+    const p = ball && ball.clone().applyMatrix4(camera.matrixWorldInverse);
+    const seen = p && p.z < 0 && ball!.clone().project(camera);
+    const hidden = !p || (seen && Math.abs(seen.x) < 0.95 && Math.abs(seen.y) < 0.95);
+    this.arrow.style.visibility = hidden ? "hidden" : "visible";
+    if (hidden) return;
+    const a = Math.atan2(p.x, p.y || 0.001), far = Math.min(innerWidth, innerHeight) * 0.24;
+    this.arrow.style.transform = `translate(${Math.sin(a) * far}px, ${-Math.cos(a) * far}px) rotate(${a}rad)`;
+  }
+}

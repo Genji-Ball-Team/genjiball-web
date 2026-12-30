@@ -1,0 +1,32 @@
+# Genji Ball for the web: notes for coding agents
+
+A new game from 2026-12-30: TypeScript, Vite, Three.js and `@genji-ball-team/ui` for colours, font and buttons.
+Local only: no remote, no push, no publishing, no deploy unless the user asks.
+
+## Where things are
+
+- `src/sim/` is the game itself: v1.3.3's rules ("Default" preset, "agile" mobility) at 62.5 ticks a second. No Three.js, no DOM.
+- `src/view/` draws it, `src/ui/` is the menu and HUD, `src/main.ts` ties the screens together.
+- `test/` replays recordings from Overwatch (`test/recordings/`) and compares the ball and the movement tick by tick.
+  Keep those tests passing: they are why it plays like the real thing. Bounces off the island aren't in the recordings.
+
+## Things to know
+
+- **Three waters**, as in v1.3.3 on Workshop Island. Players float on an unseen surface just under the island's edge
+  (`Water` in `sim/body.ts`). The ball skims on an unseen surface at -15 (`BALL_WATER`). Only the sea at the bottom, about
+  -26, is drawn (`SEA` in `view/world.ts`), with the island as a tall block standing in it.
+- **The bots** follow the rules of v1.3.3's own bot. Never show a name for them, only "bots". With several, rounds get
+  long: they rarely miss before the ball is at its top speed.
+- **The look**: near-black, green only where it counts, the logo's cut as the motif. You are green, bots are grey, orange
+  means the ball is after someone.
+- **The fighter** is one skinned mesh, `public/fighter.glb`, made by `tools/fighter-model.py` in headless Blender
+  (`blender -b --factory-startup -P tools/fighter-model.py`). `view/poses.ts` has the poses, `view/fighter.ts` moves it.
+- **Judging distance** matters more than anything pretty: the ball shrinks with distance, marks the floor right below it, and
+  far things fade into the haze. Only the player the ball is after sees the ring round it, as in v1.3.3.
+- **Speed.** `view/quality.ts` picks how much is drawn on "Auto". During a round it may only move the resolution, in small
+  steps. Changing a level must never need new shaders, so everything that can appear is drawn once at the start
+  (`Stage.warm`): a new effect or material has to be in the scene by then, or be passed to it.
+- **Any frame rate** from 30 to 240 and up must look the same: ease with `1 - Math.exp(-rate * dt)`, never a fixed share per frame.
+- Measure with `tools/perf.mjs`, on a copy of the folder with its own Vite: the dev server reloads whenever someone saves.
+- **Copy** is plain and short.
+- Check pictures with `npm run shots`. Headless only on this Mac.

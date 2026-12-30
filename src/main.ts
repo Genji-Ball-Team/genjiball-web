@@ -1,0 +1,267 @@
+import "@genji-ball-team/ui/button.js";
+import { MathUtils, Vector3 } from "three";
+import { Input } from "./input.ts";
+import { Game } from "./sim/game.ts";
+import { TICK } from "./sim/math.ts";
+import { Sound } from "./sound.ts";
+import { Full } from "./ui/full.ts";
+import { Graphics } from "./ui/graphics.ts";
+import { Hud } from "./ui/hud.ts";
+import { keep, setUpMenu } from "./ui/menu.ts";
+import "./ui/style.css";
+import { Lineup } from "./view/lineup.ts";
+import { Auto, guess, screen as size } from "./view/quality.ts";
+import { Show } from "./view/show.ts";
+import { Stage } from "./view/stage.ts";
+import { createWorld } from "./view/world.ts";
+
+const $ = (id: string) => document.getElementById(id)!;
+const touch = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+document.body.toggleAttribute("data-touch", touch);
+await document.fonts.load("800 40px Saira");
+
+const canvas = $("view");
+const stage = new Stage(canvas as HTMLCanvasElement);
+const { camera } = stage;
+const world = createWorld(stage.renderer, stage.scene, touch ? 1024 : 2048);
+const sound = new Sound(), input = new Input(canvas), hud = new Hud();
+const show = new Show(stage.scene, sound);
+const lineup = new Lineup(stage.scene, show.ball, show.effects);
+
+type Screen = "menu" | "play" | "paused";
+let screen: Screen = "menu";
+let game: Game | null = null;
+let owed = 0; // seconds the game still has to catch up with
+let firstPerson = false;
+let skipping = false;
+let paused = 0;
+let fought = false; // the ball has been in play this round
+
+let resized = false, still = false; // still: what's on the canvas is right
+addEventListener("resize", () => (resized = true));
+
+const picks = setUpMenu((now, what) => {
+  lineup.bots = now.bots;
+  lineup.setSpeed(now.speed, what === "speed");
+  input.sensitivity = now.sens;
+});
+sound.on = picks.sound;
+
+const auto = new Auto(picks.level < 0 ? guess(stage.chip) : picks.level, touch ? 1 : 0, size, () => {
+  graphics.apply();
+  picks.level = auto.level;
+  keep();
+});
+/** Nobody is playing: how things are drawn may change. */
+const between = () => screen !== "play" || !fought;
+const graphics = new Graphics(picks, auto, (look) => {
+  stage.set(look, !between());
+  show.effects.soft = !look.shadows;
+  still = false;
+});
+const full = new Full(picks, () => {
+  const playing = screen === "play" || performance.now() - paused < 500;
+  pause();
+  return playing;
+});
+/** Now that nobody is. */
+function settle() {
+  auto.settle();
+  graphics.apply();
+}
+
+function go(to: Screen) {
+  screen = to;
+  document.body.dataset.screen = to;
+  lineup.show(to === "menu");
+  if (to === "play") return graphics.close();
+  sound.ball(null);
+  settle();
+}
+async function play() {
+  sound.start();
+  if (!touch && !(await input.lock())) return;
+  // second: it uses up the click, and the mouse may take a few tries
+  void full.enter();
+  if (!game) {
+    game = new Game(picks.bots, picks.speed);
+    show.open(game);
+    hud.open(game);
+    input.lookAlong(game.you.body.facing);
+    owed = 0;
+    skipping = fought = false;
+  }
+  go("play");
+}
+function pause() {
+  if (screen !== "play" || !game) return;
+  $("stat-wins").textContent = `${game.you.wins} of ${game.rounds}`;
+  $("stat-deflects").textContent = String(game.you.deflects);
+  $("stat-speed").textContent = game.fastest.toFixed(0);
+  paused = performance.now();
+  document.exitPointerLock?.();
+  go("paused");
+  $("resume").focus();
+}
+function leave() {
+  show.close();
+  game = null;
+  go("menu");
+}
+function skip() {
+  if (game && !game.you.alive) skipping = true;
+}
+const nameSound = () => ($("sound").textContent = sound.on ? "Turn sound off" : "Turn sound on");
+nameSound();
+
+$("menu").addEventListener("submit", (e) => {
+  e.preventDefault();
+  void play();
+});
+$("resume").addEventListener("click", () => void play());
+$("leave").addEventListener("click", leave);
+$("skip").addEventListener("click", skip);
+$("touch-pause").addEventListener("click", pause);
+$("sound").addEventListener("click", () => {
+  sound.start();
+  sound.setOn(!sound.on);
+  picks.sound = sound.on;
+  keep();
+  nameSound();
+});
+input.onLeave = pause;
+input.onKey = (code) => {
+  if (code === "KeyR") firstPerson = !firstPerson;
+  if (code === "KeyF" && full.possible) full.want(!full.on);
+  // only gets here in full screen with the keyboard ours: otherwise the browser lets go of the mouse by itself
+  if (code === "Escape") document.exitPointerLock();
+  if (code === "Space") skip();
+};
+input.addTouch($("stick"), { touchDeflect: $("deflect"), touchDash: $("dash"), jump: $("touch-jump") });
+addEventListener("visibilitychange", () => document.hidden && pause());
+// Ctrl + W closes the tab, and crouching while running is Ctrl + W
+addEventListener("beforeunload", (e) => screen === "play" && !touch && e.preventDefault());
+
+// --- one frame ---
+
+function tick(g: Game) {
+  g.step(g.you.alive ? input.take() : null);
+  if (skipping) return;
+  show.ticked(g, camera.position);
+  announce(g);
+}
+function announce(g: Game) {
+  for (const e of g.events) {
+    if (e.kind === "spawn") fought = true;
+    else if (e.kind === "duel") {
+      if (g.you.alive) input.lookAlong(g.you.body.facing);
+      hud.say("Final duel");
+    } else if (e.kind === "won") {
+      const yours = e.player === g.you;
+      fought = false;
+      settle();
+      hud.say(yours ? "You won the round" : "Round lost");
+      yours ? sound.won() : sound.lost();
+    } else if (e.kind === "out" && e.player === g.you && g.living.length > 1) hud.say("You're out");
+  }
+}
+/** Plays the rest of the round without showing it. */
+function skipRound(g: Game) {
+  const until = performance.now() + 12;
+  while (performance.now() < until) {
+    tick(g);
+    if (!g.you.alive) continue;
+    skipping = false;
+    show.ticked(g, camera.position);
+    show.ticked(g, camera.position);
+    input.lookAlong(g.you.body.facing);
+    return;
+  }
+}
+
+const back = new Vector3(), look = new Vector3(), wanted = new Vector3();
+function placeCamera(g: Game, time: number, dt: number) {
+  const { you } = g, facing = look.set(...input.facing);
+  const me = show.fighterOf(you);
+  me.fighter.firstPerson = firstPerson && you.alive;
+  stage.shift = stage.rise = 0;
+  if (you.alive) {
+    stage.fov = 103;
+    camera.position.copy(me.motion.at).y += you.body.crouching ? 0.84 : 1.2;
+    if (!firstPerson) {
+      // behind and above, so you never stand in front of what you aim at; aiming up doesn't drag it down to your feet
+      const up = Math.min(facing.y, 0.12), level = Math.sqrt(1 - up * up) / Math.max(0.001, Math.hypot(facing.x, facing.z));
+      back.set(facing.x * level, up, facing.z * level).multiplyScalar(-3.7);
+      camera.position.y += 0.95;
+      camera.position.add(back);
+      camera.position.y = Math.max(0.25, camera.position.y);
+    }
+    camera.lookAt(wanted.copy(camera.position).add(facing));
+  } else {
+    // out: the whole arena, turned with the mouse
+    stage.fov = 80;
+    wanted.set(-facing.x, 0, -facing.z).normalize().multiplyScalar(25).setY(Math.max(4, 11 - input.pitch * 0.12));
+    camera.position.lerp(wanted, 1 - Math.exp(-3.5 * dt));
+    camera.lookAt(0, 0.5, 0);
+  }
+  if (show.shake && !calm) {
+    const k = show.shake ** 2 * 0.02;
+    camera.rotation.x += Math.sin(time * 91) * k;
+    camera.rotation.z += Math.sin(time * 77) * k * 1.3;
+  }
+}
+function menuCamera(time: number, dt: number) {
+  const phone = innerWidth <= 760, drift = calm ? 0 : Math.sin(time * 0.18);
+  stage.fov = phone ? 46 : 62;
+  stage.shift = phone ? 0 : 0.19;
+  stage.rise = phone ? 0.24 : 0.04;
+  const far = MathUtils.lerp(4.6, 6.6, Math.min(1, picks.bots / 6)) + (phone ? 4 : 0);
+  wanted.set(drift * 0.5, 1.15, 9 + far);
+  camera.position.lerp(wanted, camera.position.lengthSq() ? 1 - Math.exp(-3.7 * dt) : 1);
+  camera.lookAt(drift * 0.12, 1.35, 6);
+}
+
+let last = performance.now();
+function frame(now: number) {
+  const gap = Math.max(0, now - last), dt = Math.min(0.1, gap / 1000), time = now / 1000;
+  last = now;
+  if (resized) {
+    resized = false;
+    auto.wait(1000);
+    graphics.apply();
+  }
+  // nothing moves: no need to draw it again and again
+  if (screen === "paused" && still) return;
+  still = screen === "paused";
+  if (skipping || still) auto.wait();
+  else auto.frame(gap, between());
+  if (picks.rate && screen === "play") hud.rate(now);
+  else hud.noRate();
+  if (screen === "menu") {
+    menuCamera(time, dt);
+    lineup.update(camera, time, dt, calm);
+    show.effects.update(camera, dt);
+  } else if (game) {
+    const running = screen === "play";
+    if (running && skipping) skipRound(game);
+    else if (running) for (owed += dt; owed >= TICK; owed -= TICK) tick(game);
+    if (running) {
+      show.draw(game, owed / TICK, camera, time, dt, game.you.alive ? input.facing : null);
+      placeCamera(game, time, dt);
+      camera.updateMatrixWorld();
+      const at = show.ball.at;
+      const side = at ? look.copy(at).applyMatrix4(camera.matrixWorldInverse).normalize().x : 0;
+      sound.ball(at ? at.distanceTo(camera.position) : null, game.speed, side);
+      hud.update(game, camera, at);
+    }
+  }
+  world.update(time, show.ball.at, show.ball.colour);
+  stage.render();
+}
+go("menu");
+await stage.warm(show.effects.samples);
+last = performance.now();
+stage.renderer.setAnimationLoop(frame);
+document.body.dataset.ready = "";
+if (import.meta.env.DEV) Object.assign(window, { gb: { get game() { return game; }, stage, input, show, lineup, auto, graphics } });

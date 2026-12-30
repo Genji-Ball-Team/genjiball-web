@@ -1,0 +1,27 @@
+{
+  "name": "genjiball-web",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Genji Ball in the browser, against bots",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && vite build",
+    "shots": "node tools/shots.mjs"
+  },
+  "dependencies": {
+    "@genji-ball-team/ui": "^0.5.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

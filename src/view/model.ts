@@ -1,0 +1,138 @@
+// The fighter's model: one skinned mesh from tools/fighter-model.py, painted by what each part is made of. It can come apart
+// along the logo's cut: the same mesh is then drawn twice, each time leaving out the other half.
+import {
+  Bone, BufferGeometry, Color, DoubleSide, Group, Matrix4, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, Skeleton, SkinnedMesh, Sphere,
+  Vector2, Vector3, Vector4, type Material,
+} from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { colour } from "./theme.ts";
+
+type Side = "L" | "R";
+export type BoneName = "pelvis" | "chest" | "head" | "sword" | "clothA" | "clothB" | "sheath" | `${"shoulder" | "arm" | "fore" | "hand" | "thigh" | "shin" | "foot"}${Side}`;
+
+const loaded = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}fighter.glb`);
+let source!: SkinnedMesh;
+loaded.scene.traverse((o) => { if (o instanceof SkinnedMesh) source = o; });
+const whole = source.geometry;
+const names = source.skeleton.bones.map((b) => b.name as BoneName);
+/** Where every bone is in the model, standing straight with its arms down. */
+export const REST = Object.fromEntries(source.skeleton.bones.map((b) => [b.name, b.position.clone()])) as Record<BoneName, Vector3>;
+const inverses = source.skeleton.bones.map((b) => new Matrix4().makeTranslation(b.position.clone().negate()));
+/** Only the sword, the hands and the forearms: what you see of yourself in first person. */
+const arms = (() => {
+  const g = new BufferGeometry(), index = whole.index!, bones = whole.attributes.skinIndex, kept: number[] = [];
+  const near = new Set<BoneName>(["sword", "handL", "handR", "foreL", "foreR"]);
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [0, 1, 2].map((k) => index.getX(i + k));
+    if (corners.every((c) => near.has(names[bones.getX(c)]))) kept.push(...corners);
+  }
+  for (const [name, a] of Object.entries(whole.attributes)) g.setAttribute(name, a);
+  g.setIndex(kept);
+  return g;
+})();
+for (const g of [whole, arms]) g.boundingSphere = new Sphere(new Vector3(0, 0.8, 0), 1.7);
+
+// In the order of the kinds in the script: suit, plate, main, cloth, light, steel, edge, wrap. A vertex has its kind as a whole
+// number, plus 10 on the sword, and how open it is to the light as the fraction.
+const paint = (you: boolean) => [
+  colour("edge", 0.58), colour("edge", 0.95), you ? colour("green") : colour("soft", 1.12), colour(you ? "green" : "muted", you ? 0.17 : 0.3), colour("bg"),
+  colour("fg", 0.72), colour("fg", 0.9), colour("edge", 0.22),
+];
+/** Roughness and metalness. */
+const SURFACE = [[0.78, 0], [0.4, 0.4], [0.42, 0.05], [0.85, 0], [0.6, 0], [0.3, 0.6], [0.4, 0.25], [0.7, 0]].map(([r, m]) => new Vector2(r, m));
+
+interface Half { side: { value: number }; piece: { value: Matrix4 } }
+/** Leaves out what's on the other side of the cut, moves the half as a whole, and paints the inside as the glowing cut. */
+function patch(material: Material, own: object, depth = false) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, own);
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
+      attribute float _kind; uniform vec3 paint[8]; uniform vec2 surface[8]; uniform vec4 cut; uniform mat4 piece;
+      varying vec3 vPaint; varying vec2 vSurface; varying float vLit; varying float vOff; varying float vShade; varying float vKeen;`)
+      .replace("#include <defaultnormal_vertex>", "objectNormal = mat3(piece) * objectNormal;\n#include <defaultnormal_vertex>")
+      .replace("#include <skinning_vertex>", `#include <skinning_vertex>
+      int kind = int(mod(_kind, 10.));
+      vShade = fract(_kind) / .98;
+      vPaint = paint[kind]; vSurface = surface[kind]; vLit = kind == 4 ? 1. : 0.; vKeen = kind == 6 ? .22 : 0.;
+      vOff = _kind > 9. ? 99. : dot(transformed, cut.xyz) - cut.w; // the sword stays whole
+      transformed = (piece * vec4(transformed, 1.)).xyz;`);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
+      uniform float side; uniform float burnt; uniform vec3 glow; uniform vec3 inside; uniform vec3 rim;
+      varying vec3 vPaint; varying vec2 vSurface; varying float vLit; varying float vOff; varying float vShade; varying float vKeen;`)
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (side != 0. && vOff * side < burnt) discard;");
+    if (depth) return;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <color_fragment>", "diffuseColor.rgb = vPaint;")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vSurface.x;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vSurface.y;")
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance = vLit * glow + vPaint * vKeen + rim * vShade * pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.);
+      if (side != 0.) totalEmissiveRadiance += inside * smoothstep(.045, 0., vOff * side - burnt);`)
+      .replace("#include <aomap_fragment>", `reflectedLight.indirectDiffuse *= vShade;
+      reflectedLight.indirectSpecular *= vShade;
+      reflectedLight.directDiffuse *= .4 + .6 * vShade;
+      reflectedLight.directSpecular *= vShade;`)
+      .replace("#include <opaque_fragment>", "if (side != 0. && !gl_FrontFacing) outgoingLight = inside;\n#include <opaque_fragment>");
+  };
+}
+
+export class Model {
+  readonly group = new Group();
+  readonly bones = {} as Record<BoneName, Bone>;
+  /** The light in the cut. */
+  readonly glow = { value: new Color() };
+  /** The two halves after a hit; before that, the first one is the whole fighter. */
+  readonly halves: (Half & { mesh: SkinnedMesh })[];
+  /** The plane of the cut (normal, distance), how far it has burnt away from there, and the colour of the inside. */
+  readonly cut = { value: new Vector4() };
+  readonly burnt = { value: 0 };
+  readonly inside = { value: new Color() };
+
+  constructor(you: boolean) {
+    const bones = names.map((name) => {
+      const bone = (this.bones[name] = new Bone());
+      bone.position.copy(REST[name]);
+      return bone;
+    });
+    this.group.add(...bones);
+    const skeleton = new Skeleton(bones, inverses);
+    const shared = {
+      paint: { value: paint(you) }, surface: { value: SURFACE }, rim: { value: colour(you ? "green" : "soft", 0.22) },
+      glow: this.glow, cut: this.cut, burnt: this.burnt, inside: this.inside,
+    };
+    this.halves = [0, 1].map(() => {
+      const half = { side: { value: 0 }, piece: { value: new Matrix4() } }, own = { ...shared, ...half };
+      const material = new MeshStandardMaterial({ side: DoubleSide }), depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+      patch(material, own);
+      patch(depth, own, true);
+      const mesh = new SkinnedMesh(whole, material);
+      mesh.customDepthMaterial = depth;
+      mesh.castShadow = true;
+      mesh.bind(skeleton, new Matrix4());
+      this.group.add(mesh);
+      return { ...half, mesh };
+    });
+    this.join();
+  }
+
+  set armsOnly(on: boolean) {
+    this.halves[0].mesh.geometry = on ? arms : whole;
+  }
+  /** Two halves from now on, cut through `point`. */
+  split(normal: Vector3, point: Vector3) {
+    this.cut.value.set(...normal.toArray(), normal.dot(point));
+    this.halves.forEach(({ mesh, side }, i) => {
+      side.value = i ? -1 : 1;
+      mesh.visible = true;
+      mesh.frustumCulled = false;
+    });
+  }
+  join() {
+    this.burnt.value = 0;
+    this.halves.forEach(({ mesh, side, piece }, i) => {
+      side.value = 0;
+      piece.value.identity();
+      mesh.visible = !i;
+      mesh.frustumCulled = true;
+    });
+  }
+}

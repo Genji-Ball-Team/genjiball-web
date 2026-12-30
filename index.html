@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080c0d" />
+    <title>Play Genji Ball</title>
+    <meta name="description" content="Genji Ball in the browser, against bots." />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body data-screen="menu">
+    <canvas id="view" aria-label="The arena"></canvas>
+
+    <form id="menu" class="side">
+      <h1><img src="./favicon.svg" alt="" />Genji Ball</h1>
+      <p>Deflect the ball at someone else before it hits you.</p>
+      <div class="pick">
+        <label for="bots">Bots</label><output for="bots" id="bots-now"></output>
+        <input id="bots" type="range" min="1" max="11" step="1" />
+      </div>
+      <div class="pick">
+        <label for="speed">Starting speed</label><output for="speed" id="speed-now"></output>
+        <input id="speed" type="range" min="20" max="200" step="5" />
+      </div>
+      <div class="go">
+        <gb-button variant="primary" type="submit" id="play">Play</gb-button>
+        <gb-button class="open-graphics">Graphics</gb-button>
+      </div>
+      <div class="pick small mouse">
+        <label for="sens">Overwatch sensitivity</label><output for="sens" id="sens-now"></output>
+        <input id="sens" type="range" min="0.5" max="20" step="0.1" />
+      </div>
+      <dl class="keys mouse">
+        <div><dt>Deflect</dt><dd><kbd>E</kbd><kbd>Right click</kbd></dd></div>
+        <div><dt>Dash</dt><dd><kbd>Shift</kbd><kbd>Left click</kbd></dd></div>
+        <div><dt>Move</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd></div>
+        <div><dt>Jump, twice in the air</dt><dd><kbd>Space</kbd></dd></div>
+        <div><dt>Crouch</dt><dd><kbd>Ctrl</kbd></dd></div>
+        <div><dt>First or third person</dt><dd><kbd>R</kbd></dd></div>
+        <div class="full"><dt>Full screen</dt><dd><kbd>F</kbd></dd></div>
+      </dl>
+    </form>
+
+    <section id="paused" class="side" aria-labelledby="paused-title">
+      <h1 id="paused-title">Paused</h1>
+      <dl class="stats">
+        <div><dt>Rounds won</dt><dd id="stat-wins"></dd></div>
+        <div><dt>Deflects</dt><dd id="stat-deflects"></dd></div>
+        <div><dt>Fastest deflect</dt><dd id="stat-speed"></dd></div>
+      </dl>
+      <gb-button variant="primary" id="resume">Resume</gb-button>
+      <gb-button id="leave">Change bots or speed</gb-button>
+      <div class="pair">
+        <gb-button variant="ghost" class="open-graphics">Graphics</gb-button>
+        <gb-button variant="ghost" id="sound"></gb-button>
+      </div>
+    </section>
+
+    <section id="graphics" class="side" aria-labelledby="graphics-title">
+      <h1 id="graphics-title">Graphics</h1>
+      <gb-segmented label="Quality" id="quality">
+        <button value="auto">Auto</button><button value="low">Low</button><button value="medium">Medium</button><button value="high">High</button>
+      </gb-segmented>
+      <div class="pick">
+        <label for="resolution">Resolution</label><output for="resolution" id="resolution-now"></output>
+        <input id="resolution" type="range" min="30" max="100" step="5" />
+      </div>
+      <div class="switches">
+        <gb-field label="Anti-aliasing"><input type="checkbox" role="switch" id="smooth" /></gb-field>
+        <gb-field label="Shadows"><input type="checkbox" role="switch" id="shadows" /></gb-field>
+        <gb-field label="Glow"><input type="checkbox" role="switch" id="glow" /></gb-field>
+        <gb-field label="Full screen" class="full"><input type="checkbox" role="switch" id="full" /></gb-field>
+        <gb-field label="Frame rate"><input type="checkbox" role="switch" id="rate" /></gb-field>
+      </div>
+      <gb-button id="graphics-back">Back</gb-button>
+    </section>
+
+    <div id="hud">
+      <div class="top">
+        <div id="alive" role="img"></div>
+        <output id="ball-speed" class="gb-num"></output>
+      </div>
+      <p id="score"></p>
+      <output id="frames" class="gb-num"></output>
+      <p id="message" role="status"></p>
+      <i id="aim"></i>
+      <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 12 6l8 10" /></svg>
+      <div id="abilities">
+        <div id="dash" class="ability"><i></i><b>Dash</b><kbd class="mouse">Shift</kbd></div>
+        <div id="deflect" class="ability"><i></i><b>Deflect</b><kbd class="mouse">E</kbd></div>
+      </div>
+      <div id="out"><gb-button id="skip">Next round</gb-button><kbd class="mouse">Space</kbd></div>
+    </div>
+    <div id="touch">
+      <div id="stick"><i></i></div>
+      <button type="button" id="touch-jump">Jump</button>
+      <button type="button" id="touch-pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg></button>
+    </div>
+  </body>
+</html>
