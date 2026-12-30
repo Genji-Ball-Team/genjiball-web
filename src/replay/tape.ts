@@ -59,7 +59,7 @@ export class Film implements Played {
   readonly length: number;
   /** The tick it is at. */
   now = 0;
-  readonly players: Actor[];
+  readonly players;
   readonly you: Actor;
   target: Actor | null = null;
   ball: { at: Vec } | null = null;
@@ -77,7 +77,7 @@ export class Film implements Played {
     this.length = all.length;
     this.players = Array.from({ length: (wide - HEAD) / EACH }, (_, id) => ({
       id, alive: true, abilities: { down: false, times: { deflect } },
-      body: { at: [0, 0, 0], velocity: [0, 0, 0], facing: [0, 0, 1], grounded: false, crouching: false, dashing: false },
+      body: { at: [0, 0, 0] as Vec, velocity: [0, 0, 0] as Vec, facing: [0, 0, 1] as Vec, grounded: false, crouching: false, dashing: false },
     }));
     this.you = this.players[0];
     this.start(0);
@@ -91,10 +91,15 @@ export class Film implements Played {
   go(tick: number) {
     const { data } = this;
     let i = tick * this.wide;
-    const take = () => data[i++], all = (): Vec => [take(), take(), take()];
+    const take = () => data[i++], read = (v: Vec) => { v[0] = take(); v[1] = take(); v[2] = take(); };
     this.now = tick;
-    const flying = take(), at = all();
-    this.ball = flying ? { at } : null;
+    if (take()) {
+      this.ball ??= { at: [0, 0, 0] };
+      read(this.ball.at);
+    } else {
+      this.ball = null;
+      i += 3;
+    }
     this.speed = take();
     this.target = this.players[take()] ?? null;
     this.counting = !!take();
@@ -103,11 +108,16 @@ export class Film implements Played {
     this.look = { yaw: take(), pitch: take() };
     this.cut = !!take();
     for (const p of this.players) {
-      Object.assign(p.body, { at: all(), velocity: all(), facing: all() });
-      const flags = take(), on = (flag: number) => (flags & flag) !== 0;
-      Object.assign(p.body, { grounded: on(GROUNDED), crouching: on(CROUCHING), dashing: on(DASHING) });
-      Object.assign(p.abilities, { down: on(DOWN) });
-      p.alive = on(ALIVE);
+      const { body } = p;
+      read(body.at);
+      read(body.velocity);
+      read(body.facing);
+      const flags = take();
+      body.grounded = !!(flags & GROUNDED);
+      body.crouching = !!(flags & CROUCHING);
+      body.dashing = !!(flags & DASHING);
+      p.abilities.down = !!(flags & DOWN);
+      p.alive = !!(flags & ALIVE);
     }
     this.events = this.all[tick].map((e): GameEvent<Actor> => {
       if (!("player" in e)) return e;
