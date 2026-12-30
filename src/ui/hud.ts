@@ -9,6 +9,10 @@ const POWERS = (SETTINGS.find((s) => s.name === "ability") as Choice).choices;
 export class Hud {
   private hud = $("hud");
   private alive = $("alive");
+  private dots: HTMLElement[] = [];
+  private ready = new Map<HTMLElement, number>();
+  private local = new Vector3();
+  private projected = new Vector3();
   private message = $("message");
   private arrow = $("arrow");
   private speed = $("ball-speed");
@@ -19,7 +23,8 @@ export class Hud {
   private texts = new Map<Element, string>();
 
   open(game: Game) {
-    this.alive.replaceChildren(...game.players.map(() => document.createElement("i")));
+    this.dots = game.players.map(() => document.createElement("i"));
+    this.alive.replaceChildren(...this.dots);
     this.message.classList.remove("on");
     const { kind } = game.power;
     $("power").hidden = kind === "none";
@@ -50,8 +55,13 @@ export class Hud {
 
   update(game: Game, camera: PerspectiveCamera, ball: Vector3 | null) {
     const { you, players, target } = game;
-    players.forEach((p, i) => (this.alive.children[i].className = p.alive ? (p === target && game.ball ? "target" : "") : "out"));
-    const label = `${game.living.length} of ${players.length} still in`;
+    let living = 0;
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i], dot = this.dots[i], state = !p.alive ? "out" : p === target && game.ball ? "target" : "";
+      if (p.alive) living++;
+      if (dot.className !== state) dot.className = state;
+    }
+    const label = `${living} of ${players.length} still in`;
     if (this.alive.getAttribute("aria-label") !== label) this.alive.setAttribute("aria-label", label);
     this.text($("score"), game.rounds ? `Won ${you.wins} of ${game.rounds} ${game.rounds === 1 ? "round" : "rounds"}` : "");
     this.hud.classList.toggle("watching", !you.alive);
@@ -80,12 +90,15 @@ export class Hud {
   private ability(box: HTMLElement, on: boolean, wait: number, full: number) {
     box.classList.toggle("on", on);
     box.classList.toggle("wait", !on && wait > 0);
-    box.style.setProperty("--ready", String(1 - Math.min(1, wait / full)));
+    const ready = 1 - Math.min(1, wait / full);
+    if (this.ready.get(box) === ready) return;
+    this.ready.set(box, ready);
+    box.style.setProperty("--ready", String(ready));
   }
   /** Points to the ball when it's after you and out of view. */
   private point(camera: PerspectiveCamera, ball: Vector3 | null) {
-    const p = ball && ball.clone().applyMatrix4(camera.matrixWorldInverse);
-    const seen = p && p.z < 0 && ball!.clone().project(camera);
+    const p = ball && this.local.copy(ball).applyMatrix4(camera.matrixWorldInverse);
+    const seen = p && p.z < 0 && this.projected.copy(p).applyMatrix4(camera.projectionMatrix);
     const hidden = !p || (seen && Math.abs(seen.x) < 0.95 && Math.abs(seen.y) < 0.95);
     this.arrow.style.visibility = hidden ? "hidden" : "visible";
     if (hidden) return;

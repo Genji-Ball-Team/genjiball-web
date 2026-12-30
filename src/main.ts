@@ -335,7 +335,7 @@ function skipRound(g: Game) {
 const behind = new Vector3(), look = new Vector3(), wanted = new Vector3();
 /** Your camera, in the game or a replay of it. */
 function placeCamera(g: Played, eyes: Vec, pitch: number, time: number, dt: number) {
-  const { you } = g, facing = look.set(...eyes);
+  const { you } = g, facing = look.fromArray(eyes);
   const me = show.fighterOf(you);
   me.fighter.firstPerson = picks.first && you.alive;
   stage.shift = stage.rise = 0;
@@ -378,7 +378,7 @@ function menuCamera(time: number, dt: number) {
 function frame(now: number) {
   const gap = Math.max(0, now - last), dt = Math.min(0.1, gap / 1000), time = now / 1000;
   last = now;
-  if (stage.lost) return;
+  if (stage.lost || document.hidden) return;
   if (resized) {
     resized = false;
     auto.wait(1000);
@@ -402,8 +402,9 @@ function frame(now: number) {
     if (running && skipping) skipRound(game);
     else if (running) for (owed += dt; owed >= TICK; owed -= TICK) tick(game);
     if (running) {
-      show.draw(game, owed / TICK, camera, time, dt, game.you.alive ? input.facing : null);
-      placeCamera(game, input.facing, input.pitch, time, dt);
+      const facing = input.facing;
+      show.draw(game, owed / TICK, camera, time, dt, game.you.alive ? facing : null);
+      placeCamera(game, facing, input.pitch, time, dt);
       camera.updateMatrixWorld();
       const at = show.ball.at;
       const side = at ? look.copy(at).applyMatrix4(camera.matrixWorldInverse).normalize().x : 0;
