@@ -25,6 +25,7 @@
       </div>
       <div class="go">
         <gb-button variant="primary" type="submit" id="play">Play</gb-button>
+        <gb-button class="open-rules"><span id="rules-now">Rules</span></gb-button>
         <gb-button class="open-settings">Settings</gb-button>
       </div>
       <dl class="keys mouse">
@@ -33,6 +34,7 @@
         <div><dt>Move</dt><dd data-keys="forward left back right"></dd></div>
         <div><dt>Jump, twice in the air</dt><dd data-keys="jump"></dd></div>
         <div><dt>Crouch</dt><dd data-keys="crouch"></dd></div>
+        <div id="ability-key" hidden><dt>Ability</dt><dd data-keys="power"></dd></div>
         <div><dt>First or third person</dt><dd data-keys="view"></dd></div>
         <div class="full"><dt>Full screen</dt><dd data-keys="full"></dd></div>
       </dl>
@@ -46,16 +48,16 @@
         <div><dt>Fastest deflect</dt><dd id="stat-speed"></dd></div>
       </dl>
       <gb-button variant="primary" id="resume">Resume</gb-button>
-      <gb-button id="leave">Change bots or speed</gb-button>
+      <gb-button id="leave">Back to menu</gb-button>
       <div class="pair">
         <gb-button variant="ghost" class="open-settings">Settings</gb-button>
         <gb-button variant="ghost" id="sound"></gb-button>
       </div>
     </section>
 
-    <section id="settings" class="side" aria-labelledby="settings-title">
+    <section id="settings" class="side panel" aria-labelledby="settings-title">
       <h1 id="settings-title">Settings</h1>
-      <gb-segmented label="Settings" id="tabs" value="game">
+      <gb-segmented label="Settings" class="tabs" value="game">
         <button value="game">Game</button><button value="controls">Controls</button><button value="graphics">Graphics</button><button value="sound">Sound</button>
       </gb-segmented>
       <div data-tab="game">
@@ -116,7 +118,20 @@
           <input id="hum" type="range" min="0" max="100" step="5" />
         </div>
       </div>
-      <gb-button id="settings-back">Back</gb-button>
+      <gb-button class="back">Back</gb-button>
+    </section>
+
+    <section id="rules" class="side panel" aria-labelledby="rules-title">
+      <h1 id="rules-title">Rules</h1>
+      <gb-field label="Preset"><select id="preset"></select></gb-field>
+      <gb-segmented label="Rules" class="tabs" value="Ball">
+        <button value="Ball">Ball</button><button value="Arena">Arena</button><button value="Players">Players</button><button value="Rounds">Rounds</button>
+      </gb-segmented>
+      <div data-tab="Ball"></div>
+      <div data-tab="Arena" hidden></div>
+      <div data-tab="Players" hidden></div>
+      <div data-tab="Rounds" hidden></div>
+      <gb-button class="back">Back</gb-button>
     </section>
 
     <div id="hud">
@@ -130,6 +145,7 @@
       <i id="aim"></i>
       <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 12 6l8 10" /></svg>
       <div id="abilities">
+        <div id="power" class="ability" hidden><i></i><b></b><kbd class="mouse" data-key="power"></kbd></div>
         <div id="dash" class="ability"><i></i><b>Dash</b><kbd class="mouse" data-key="dash"></kbd></div>
         <div id="deflect" class="ability"><i></i><b>Deflect</b><kbd class="mouse" data-key="deflect"></kbd></div>
       </div>

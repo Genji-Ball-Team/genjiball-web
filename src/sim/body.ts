@@ -1,22 +1,24 @@
-// How a player moves: walking, jumping, dashing and swimming back, at v1.3.3's "agile" mobility. Every number was measured
-// from recordings of Overwatch; test/moves.test.ts replays them.
-import { ISLAND } from "./ball.ts";
+// How a player moves: walking, jumping, dashing and swimming back. Every number was measured from recordings of Overwatch at
+// v1.3.3's "agile" mobility; test/moves.test.ts replays them. Other mobilities are the same numbers, scaled.
+import { ISLAND, SPAWN } from "./ball.ts";
 import { Rule, TICK, add, cross, dist, dot, flat, isZero, len, mul, sub, ticks, unit, type Vec } from "./math.ts";
+import { DEFAULTS, mobilityOf, padsOf, radiusOf, type Rules } from "./rules.ts";
 
-const MOBILITY = { move: 1.9, gravity: 0.8, jump: 1.8 };
-const SPEED = 6, GRAVITY = 17.47, JUMP = 6 * MOBILITY.jump, AIR_JUMP = 9 * MOBILITY.jump;
+const SPEED = 6, GRAVITY = 17.47, JUMP = 6, AIR_JUMP = 9;
 const GROUND_ACCEL = 35, FRICTION = 15, AIR_ACCEL = 3.5;
 const COAST = 5.5, COAST_DECAY = 2.1, FALL_DRAG = 0.0152;
 const BACKWARDS = 0.9, CROUCHED = 0.5;
 const DASH_SPEED = 50, DASH_LENGTH = 15, DASH_TICKS = 25;
 export const RADIUS = 0.5;
 const EYE = 1.2, CROUCHED_EYE = 0.84;
-/** The middle of the arena is off limits: a bubble round `CENTRE`, and how close to its middle players are pushed out. */
-export const CENTRE: Vec = [0, 1.199, 0];
-export const BUBBLE = 3.5, PUSHED = BUBBLE + 0.5;
+/** The middle of the arena is off limits: players are pushed out this far before they touch the bubble round it. */
+export const CENTRE = SPAWN;
+const BEFORE_BUBBLE = 0.5;
+/** How far outside the arena's radius players are thrown back. */
+const TOO_FAR = 5;
 
 /** What a player wants this tick. `left` and `forward` are -1 to 1. */
-export interface Wish { left: number; forward: number; facing: Vec; crouch: boolean; jump: boolean }
+export interface Wish { left: number; forward: number; facing: Vec; crouch: boolean; jump: boolean; /** The jump key is down. */ hold?: boolean }
 
 export class Body {
   velocity: Vec = [0, 0, 0];
@@ -33,9 +35,13 @@ export class Body {
   private move = 1;
   private gravity = 1;
   private slow = new DashSlow();
-  private water = new Water();
+  private water: Water;
+  private mobility: ReturnType<typeof mobilityOf>;
 
-  constructor(public at: Vec, public facing: Vec = [0, 0, -1]) {}
+  constructor(public at: Vec, public facing: Vec = [0, 0, -1], rules: Rules = DEFAULTS) {
+    this.water = new Water(rules);
+    this.mobility = mobilityOf(rules);
+  }
 
   get eye(): Vec { return [this.at[0], this.at[1] + (this.crouching ? CROUCHED_EYE : EYE), this.at[2]]; }
   get dashing() { return this.dashLeft > 0; }
@@ -91,25 +97,25 @@ export class Body {
     }
     const [dir, speed] = this.wanted(wish);
     const jumps = wish.jump && this.grounded;
-    const g = GRAVITY * MOBILITY.gravity * this.gravity, top = SPEED * MOBILITY.move * this.move;
+    const g = GRAVITY * this.mobility.gravity * this.gravity, top = SPEED * this.mobility.move * this.move;
     let run = flat(this.velocity), vy = this.velocity[1];
     if (this.grounded && !jumps) {
       const now = len(run);
       if (now > 0) run = mul(run, Math.max(0, now - Math.max(now, top) * FRICTION * TICK) / now);
       if (!isZero(dir)) run = speedUp(mul(dir, dot(run, dir)), dir, speed, GROUND_ACCEL * top * TICK);
     } else if (isZero(dir)) {
-      const now = len(run), excess = now - COAST * MOBILITY.move * this.move;
+      const now = len(run), excess = now - COAST * this.mobility.move * this.move;
       if (excess > 0) run = mul(run, (now - excess * COAST_DECAY * TICK) / now);
     } else run = speedUp(mul(dir, dot(run, dir)), dir, speed, AIR_ACCEL * top * TICK);
 
     if (jumps) {
-      vy = JUMP - g * TICK;
+      vy = JUMP * this.mobility.jump - g * TICK;
       this.grounded = false;
     } else if (!this.grounded) {
       vy -= g * TICK;
       if (vy < 0) vy += FALL_DRAG * vy * vy * TICK;
       if (wish.jump && !this.airJumped) {
-        vy = AIR_JUMP;
+        vy = AIR_JUMP * this.mobility.jump;
         this.airJumped = true;
       }
     }
@@ -123,7 +129,7 @@ export class Body {
     const ahead = unit(flat(this.facing)), side = cross([0, 1, 0], ahead);
     if (forward < 0) forward *= BACKWARDS;
     const l = Math.hypot(left, forward);
-    let speed = SPEED * MOBILITY.move * this.move * stick * (1 - (1 - BACKWARDS) * Math.max(0, -forward / l));
+    let speed = SPEED * this.mobility.move * this.move * stick * (1 - (1 - BACKWARDS) * Math.max(0, -forward / l));
     if (this.crouching) speed *= CROUCHED;
     return [unit(add(mul(side, left / l), mul(ahead, forward / l))), speed];
   }
@@ -223,7 +229,7 @@ class DashSlow {
 /** The off-limits middle, and the water: it holds players up, and further out it pushes them back to the island. */
 class Water {
   floating = false;
-  private bubble = new Rule(0.25);
+  private inBubble = new Rule(0.25);
   private tooFar = new Rule(0, false);
   private surface = new Rule(0.1);
   private below = new Rule(0.1);
@@ -232,6 +238,13 @@ class Water {
   private leaves = new Rule(0, false);
   private ashore = new Rule(0, false);
   private last?: { at: Vec; vy: number; dashing: boolean };
+  private bubble: number;
+  private far: number;
+
+  constructor(private rules: Rules) {
+    this.bubble = rules.bubble + BEFORE_BUBBLE;
+    this.far = radiusOf(rules) + TOO_FAR;
+  }
 
   step(body: Body) {
     // most rules see the state of a tick ago
@@ -244,11 +257,11 @@ class Water {
     const inwards = () => sub(CENTRE, body.at);
     const past = (q: Vec, edge: number) => !(Math.abs(q[0]) <= edge && Math.abs(q[2]) <= edge);
 
-    if (this.bubble.due(dist(p, CENTRE) < PUSHED)) {
+    if (this.inBubble.due(dist(p, CENTRE) < this.bubble)) {
       body.push(sub(body.at, CENTRE), 10, false);
       body.push([0, 1, 0], 1.5, true);
     }
-    if (this.tooFar.due(Math.hypot(p[0], p[2]) > 65)) {
+    if (this.tooFar.due(Math.hypot(p[0], p[2]) > this.far)) {
       body.push(flat(inwards()), 20, false);
       body.push([0, 1, 0], 3, false);
       body.root(3);
@@ -276,8 +289,11 @@ class Water {
       this.outer.waitFor(hard ? 0.1 : 0.05);
     }
     if (this.deep.due(p[1] < -1.5)) {
-      body.push([0, 1, 0], 2, false);
-      body.push(inwards(), 2, true);
+      if (this.rules.ledgeFix && within(body.at, 21)) body.push(flat(sub(body.at, CENTRE)), 2, true);
+      else {
+        body.push([0, 1, 0], 2, false);
+        body.push(inwards(), 2, true);
+      }
       if (past(body.at, 35)) {
         body.push(inwards(), 3, true);
         body.push([0, 1, 0], 0.3, false);
@@ -290,6 +306,31 @@ class Water {
   private landed = (body: Body) => body.at[1] >= 0;
 }
 const SHORE = 20.25;
+
+/** Four pads that throw you up when you jump on them. Every player has their own wait. */
+export class Pads {
+  /** Seconds until they work again. */
+  wait: number;
+  private jumps = new Rule(0, false);
+  constructor(private rules: Rules) {
+    this.wait = rules.padCooldown;
+  }
+  /** v1.3.3 starts every round and final duel with a second less to wait. */
+  reset() {
+    this.wait = this.rules.padCooldown - 1;
+  }
+  /** The pad that threw this player up, if one did. */
+  step(body: Body, holdsJump: boolean): Vec | null {
+    const { rules } = this;
+    if (!rules.pads) return null;
+    this.wait = Math.max(0, this.wait - TICK);
+    const near = padsOf(rules).map(([x, z]): Vec => [x, CENTRE[1], z]).find((pad) => dist(body.at, pad) <= rules.padRange);
+    if (!this.jumps.due(!!near && this.wait === 0 && holdsJump)) return null;
+    body.push([0, 1, 0], rules.padStrength, false);
+    this.wait = rules.padCooldown;
+    return near!;
+  }
+}
 
 /** Players block each other, except while dashing. Whoever walked in is moved back; two standing still share it. */
 export function keepApart(bodies: { body: Body; from: Vec }[]) {

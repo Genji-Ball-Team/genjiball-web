@@ -1,47 +1,26 @@
-// The settings panel, behind a button on the menu and on the pause screen: tabs, and the keys. What the sliders and
-// switches do is in main.ts, the graphics tab in graphics.ts.
-import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
+// The settings panel, behind a button on the menu and on the pause screen, and its keys. What the sliders and switches do is
+// in main.ts, the graphics tab in graphics.ts.
 import { ACTIONS, SLOTS, bind, defaults, nameOf, wheel, type Action } from "../keys.ts";
 import { keep, type Picks } from "./menu.ts";
+import { Panel } from "./panel.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const kbd = (code: string) => Object.assign(document.createElement("kbd"), { textContent: nameOf(code) });
 
 export class Settings {
-  private opener: HTMLElement | null = null;
-  private tabs = $<GbSegmented>("tabs");
+  readonly panel: Panel;
   private stop: (() => void) | null = null; // waiting for a key
 
-  /** `turned`: it was opened or closed. */
-  constructor(private picks: Picks, private turned: () => void) {
-    for (const button of document.querySelectorAll<HTMLElement>(".open-settings")) button.addEventListener("click", () => this.open(button));
-    $("settings-back").addEventListener("click", () => this.close());
-    addEventListener("keydown", (e) => e.key === "Escape" && this.close());
-    this.tabs.addEventListener("change", () => this.tab());
+  constructor(private picks: Picks, turned: () => void) {
     $("reset-keys").addEventListener("click", () => {
       picks.keys = defaults();
       this.changed();
     });
-    this.tab();
     this.show();
-  }
-  private tab() {
-    this.stop?.();
-    for (const part of document.querySelectorAll<HTMLElement>("#settings [data-tab]")) part.hidden = part.dataset.tab !== (this.tabs.value || "game");
-  }
-  private open(button: HTMLElement) {
-    this.opener = button;
-    document.body.dataset.settings = "";
-    this.turned();
-    this.tabs.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
-  }
-  close() {
-    if (!this.opener) return;
-    this.stop?.();
-    delete document.body.dataset.settings;
-    this.opener.focus();
-    this.opener = null;
-    this.turned();
+    this.panel = new Panel("settings", () => {
+      this.stop?.();
+      turned();
+    });
   }
 
   // --- keys ---

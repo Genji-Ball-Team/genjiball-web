@@ -40,6 +40,11 @@ describe("keys", () => {
     expect(kept(undefined)).toEqual(DEFAULTS);
     expect(kept({ jump: "Space", dash: [1], crouch: ["KeyX"], view: [], left: ["a", "b", "c"] })).toEqual({ ...DEFAULTS, crouch: ["KeyX"], view: [] });
   });
+  it("leaves a new action's usual key alone when it already does something", () => {
+    const { power: _, ...older } = defaults();
+    expect(kept(older)).toEqual(DEFAULTS);
+    expect(kept({ ...older, deflect: ["KeyQ"] })).toEqual({ ...DEFAULTS, deflect: ["KeyQ"], power: [] });
+  });
   it("names keys", () => {
     expect(["KeyE", "Digit4", "mouse3", "ShiftLeft", "wheelup", "F5", "Numpad0"].map(nameOf)).toEqual(["E", "4", "Mouse 4", "Shift", "Wheel up", "F5", "Num 0"]);
   });

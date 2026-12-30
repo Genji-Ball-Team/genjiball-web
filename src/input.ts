@@ -21,6 +21,8 @@ export class Input {
   onPress: (what: Action | "escape") => void = () => {};
   onLeave: () => void = () => {};
   private held = new Set<string>();
+  /** Pressed since the last tick: a tap shorter than a tick still counts. */
+  private fresh = new Set<string>();
   private jumps = 0;
   private stick = { x: 0, y: 0 };
 
@@ -54,8 +56,12 @@ export class Input {
     addEventListener("blur", () => this.release());
   }
 
-  private press(code: string) {
+  private hold(code: string) {
     this.held.add(code);
+    this.fresh.add(code);
+  }
+  private press(code: string) {
+    this.hold(code);
     for (const action of Object.keys(this.keys) as Action[]) {
       if (!this.keys[action].includes(code)) continue;
       if (action === "jump") this.jumps++;
@@ -92,16 +98,18 @@ export class Input {
   }
   private release() {
     this.held.clear();
+    this.fresh.clear();
     this.jumps = 0;
     this.stick = { x: 0, y: 0 };
   }
 
   /** What is wanted this tick. A press of jump counts once. */
   take(): Wanted {
-    const on = (action: Action, button = "") => this.held.has(button) || this.keys[action].some((c) => this.held.has(c));
+    const down = (code: string) => this.held.has(code) || this.fresh.has(code);
+    const on = (action: Action, button = "") => down(button) || this.keys[action].some(down);
     const jump = this.jumps > 0;
     if (jump) this.jumps--;
-    return {
+    const wanted = {
       left: Number(on("left")) - Number(on("right")) - this.stick.x,
       forward: Number(on("forward")) - Number(on("back")) - this.stick.y,
       facing: this.facing,
@@ -109,11 +117,15 @@ export class Input {
       jump,
       deflect: on("deflect", "touchDeflect"),
       dash: on("dash", "touchDash"),
+      hold: on("jump", "touchJump"),
+      power: on("power", "touchPower"),
     };
+    this.fresh.clear();
+    return wanted;
   }
 
   /** Left half moves, right half looks, buttons do the rest. */
-  addTouch(stick: HTMLElement, buttons: Record<"touchDeflect" | "touchDash" | "jump", HTMLElement>) {
+  addTouch(stick: HTMLElement, buttons: Record<"touchDeflect" | "touchDash" | "touchPower" | "touchJump", HTMLElement>) {
     const knob = stick.firstElementChild as HTMLElement;
     const fingers = new Map<number, { move: boolean; x: number; y: number }>();
     const steer = (x: number, y: number) => {
@@ -142,8 +154,8 @@ export class Input {
     for (const [name, button] of Object.entries(buttons)) {
       button.addEventListener("pointerdown", (e) => {
         e.preventDefault();
-        if (name === "jump") this.jumps++;
-        else this.held.add(name);
+        if (name === "touchJump") this.jumps++;
+        this.hold(name);
       });
       for (const end of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(end, () => this.held.delete(name));
     }

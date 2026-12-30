@@ -7,7 +7,7 @@ kbd {
   display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid var(--key); border-radius: var(--r-chip);
   background: var(--raised); color: var(--soft); font: var(--title-weight) 0.75rem var(--font); font-stretch: 85%; white-space: nowrap;
 }
-body:not([data-screen="menu"]) #menu, body:not([data-screen="paused"]) #paused, [data-settings] :is(#menu, #paused), body:not([data-settings]) #settings, body:not([data-screen="play"]) :is(#hud, #touch), body:not([data-touch]) #touch { display: none; }
+body:not([data-screen="menu"]) #menu, body:not([data-screen="paused"]) #paused, [data-panel] :is(#menu, #paused), body:not([data-panel="settings"]) #settings, body:not([data-panel="rules"]) #rules, body:not([data-screen="play"]) :is(#hud, #touch), body:not([data-touch]) #touch { display: none; }
 [data-touch] .mouse, body:not([data-touch]) .fingers { display: none !important; }
 
 /* --- menu and pause --- */
@@ -35,12 +35,22 @@ input[type="range"]:active::-webkit-slider-thumb { scale: 1.2; }
 input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); }
 .small input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--muted) var(--at), var(--key) var(--at)); }
 .small input[type="range"]::-moz-range-track { background: linear-gradient(90deg, var(--muted) var(--at), var(--key) var(--at)); }
-.go { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 4px 0 14px; }
+.go { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin: 4px 0 14px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#tabs, #quality { display: flex; }
-:is(#tabs, #quality) > button { flex: 1; padding-inline: 4px; justify-content: center; }
-#settings { justify-content: flex-start; padding-block: clamp(18px, 11vh, 150px) 24px; }
-#settings [data-tab]:not([hidden]) { display: grid; gap: 20px; }
+.panel gb-segmented { display: flex; }
+.panel gb-segmented > button { flex: 1; padding-inline: 4px; justify-content: center; }
+.panel { justify-content: flex-start; padding-block: clamp(18px, 11vh, 150px) 24px; }
+/* only the list scrolls: title, tabs and Back stay */
+.panel [data-tab]:not([hidden]) {
+  display: grid; gap: 20px; align-content: start; min-height: 0; overflow-y: auto; margin: 0 -18px 0 -6px; padding: 0 18px 20px 6px;
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent); scrollbar-width: thin; scrollbar-color: var(--key) transparent;
+}
+#rules [data-tab]:not([hidden]) { gap: 14px; }
+#rules [data-tab] > [hidden] { display: none; }
+#rules .pick.small { row-gap: 0; }
+.changed :is(output, .gb-field-label), .choice.changed > span { color: var(--green); }
+.choice { display: grid; gap: 6px; }
+.choice > span { font-size: 0.9rem; font-weight: 500; font-stretch: var(--title-width); color: var(--soft); }
 #bindings { display: grid; gap: 6px; }
 #bindings > div:not([hidden]) { display: grid; grid-template-columns: 1fr 104px 104px; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--soft); }
 .bind { height: 30px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-chip); background: var(--raised); color: var(--fg); font: var(--title-weight) 0.85rem var(--font); font-stretch: 85%; cursor: pointer; }
@@ -108,24 +118,31 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 #touch-pause { right: 16px; top: 14px; width: 44px; height: 44px; display: grid; place-items: center; }
 #touch-pause svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 [data-touch] .ability { pointer-events: auto; touch-action: none; height: 88px; align-content: center; justify-items: center; }
+@media (max-width: 500px) { [data-touch] #power { position: absolute; right: 0; bottom: 160px; width: 176px; height: 52px; } } /* clear of the stick */
 [data-touch] #score { left: 16px; bottom: auto; top: 16px; }
 [data-touch] #frames { left: 16px; top: 44px; }
 [data-touch] #ball-speed { font-size: 2.4rem; }
 [data-touch] .watching ~ #touch :is(#touch-jump, #stick) { display: none; }
 
 @media (min-width: 761px) {
-  /* Back stays in reach however long a tab is */
-  [data-settings] #settings { display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center; }
-  #settings > * { grid-column: 1 / -1; }
-  #settings > h1 { grid-area: 1 / 1; }
-  #settings > #settings-back { grid-area: 1 / 2; }
+  [data-panel] .panel { display: grid; grid-template: auto auto / 1fr auto; align-items: center; }
+  [data-panel] #settings { grid-template-rows: auto auto minmax(0, 1fr); }
+  [data-panel] #rules { grid-template-rows: auto auto auto minmax(0, 1fr); }
+  .panel [data-tab] { align-self: stretch; }
+  .panel > * { grid-column: 1 / -1; }
+  .panel > h1 { grid-area: 1 / 1; }
+  .panel > .back { grid-area: 1 / 2; }
 }
 @media (max-width: 760px) {
   /* the tabs stay where they are */
-  #settings [data-tab]:not([hidden]) { min-height: 325px; align-content: start; }
-  #settings { justify-content: flex-end; }
+  .panel [data-tab]:not([hidden]) { min-height: 325px; align-content: start; }
+  .panel { justify-content: flex-end; }
+  .panel > :not([data-tab]) { flex: none; }
   .side { inset: auto 0 0; width: auto; box-sizing: border-box; padding: 24px 24px max(28px, env(safe-area-inset-bottom)); justify-content: flex-end; gap: 14px; max-height: 100%; }
   .side::before { inset: auto 0 0; width: auto; height: 74vh; background: linear-gradient(0deg, var(--bg) 62%, transparent); }
+  #rules { height: 88%; }
+  #rules [data-tab] { flex: 1; }
+  #rules::before { height: 100vh; background: linear-gradient(0deg, var(--bg) 80%, transparent); }
   .go { margin-bottom: 0; }
 }
 @media (max-height: 760px) and (min-width: 761px) {
@@ -137,5 +154,9 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
   .side { justify-content: flex-start; padding-block: 18px; box-sizing: border-box; width: 44vw; }
   .stats div { padding: 3px 0; }
   .switches { row-gap: 4px; margin: 0; }
-  #settings [data-tab]:not([hidden]) { gap: 10px; }
+  .panel [data-tab]:not([hidden]) { gap: 10px; }
+  [data-panel] #rules { grid-template: auto auto minmax(0, 1fr) / auto 1fr auto; }
+  #rules > gb-field { grid-area: 1 / 2; }
+  #rules > gb-field .gb-field-label { position: absolute; clip-path: inset(50%); }
+  #rules > .back { grid-area: 1 / 3; }
 }

@@ -5,7 +5,7 @@ Local only: no remote, no push, no publishing, no deploy unless the user asks.
 
 ## Where things are
 
-- `src/sim/` is the game itself: v1.3.3's rules ("Default" preset, "agile" mobility) at 62.5 ticks a second. No Three.js, no DOM.
+- `src/sim/` is the game itself: v1.3.3 at 62.5 ticks a second. No Three.js, no DOM. What it plays by is in `sim/rules.ts`.
 - `src/view/` draws it, `src/ui/` is the menu and HUD, `src/main.ts` ties the screens together.
 - `test/` replays recordings from Overwatch (`test/recordings/`) and compares the ball and the movement tick by tick.
   Keep those tests passing: they are why it plays like the real thing. Bounces off the island aren't in the recordings.
@@ -13,10 +13,14 @@ Local only: no remote, no push, no publishing, no deploy unless the user asks.
 ## Things to know
 
 - **Three waters**, as in v1.3.3 on Workshop Island. Players float on an unseen surface just under the island's edge
-  (`Water` in `sim/body.ts`). The ball skims on an unseen surface at -15 (`BALL_WATER`). Only the sea at the bottom, about
+  (`Water` in `sim/body.ts`). The ball skims on an unseen surface at -15 (the "Moderate" water of `waterOf` in `sim/rules.ts`). Only the sea at the bottom, about
   -26, is drawn (`SEA` in `view/world.ts`), with the island as a tall block standing in it.
 - **The bubble** in the middle has v1.3.3's size (3.5) and pushes players out half a metre before they touch it. Hiding it
-  in the settings only hides it: the push stays.
+  in the settings only hides it: the push stays. `view/arena.ts` draws it, the bounce pads and the edge of a smaller arena.
+- **The rules** (`sim/rules.ts`): v1.3.3's settings, ranges and presets in one table, which `ui/rules.ts` makes the Rules panel
+  from. The recordings only cover the defaults, so those must keep playing exactly the same. The other motions, physics,
+  mobilities, waters, pads and abilities follow v1.3.3's code but were never compared with Overwatch. Left out: tournaments,
+  breaks, duels, the sandbox, and "critical slash", which does nothing in v1.3.3.
 - **Settings**: `ui/menu.ts` holds every choice, with its default, and remembers it. A new slider or switch needs its input in
   `index.html`, a line there and its effect in the callback in `main.ts`. Keys are in `src/keys.ts`; nothing else names one.
 - **The bots** follow the rules of v1.3.3's own bot. Never show a name for them, only "bots". With several, rounds get

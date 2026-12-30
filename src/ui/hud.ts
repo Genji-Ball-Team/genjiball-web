@@ -1,11 +1,10 @@
 // What's on screen while you play.
 import { Vector3, type PerspectiveCamera } from "three";
-import { DASH_COOLDOWN, LOCK_TICKS } from "../sim/abilities.ts";
 import type { Game } from "../sim/game.ts";
-import { ticks } from "../sim/math.ts";
+import { SETTINGS, type Choice } from "../sim/rules.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
-const DOWN = ticks(1);
+const POWERS = (SETTINGS.find((s) => s.name === "ability") as Choice).choices;
 
 export class Hud {
   private hud = $("hud");
@@ -22,6 +21,9 @@ export class Hud {
   open(game: Game) {
     this.alive.replaceChildren(...game.players.map(() => document.createElement("i")));
     this.message.classList.remove("on");
+    const { kind } = game.power;
+    $("power").hidden = kind === "none";
+    $("power").querySelector("b")!.textContent = POWERS[kind];
   }
   say(text: string, seconds = 1.8) {
     this.message.textContent = text;
@@ -46,8 +48,9 @@ export class Hud {
     this.speed.classList.toggle("yours", target === you && !!game.ball);
 
     const can = you.abilities;
-    this.ability($("deflect"), can.deflecting, can.deflectWait, can.down ? DOWN : LOCK_TICKS);
-    this.ability($("dash"), you.body.dashing, can.dashWait, DASH_COOLDOWN);
+    this.ability($("deflect"), can.deflecting, can.deflectWait, can.down ? can.times.down : can.times.lock);
+    this.ability($("dash"), you.body.dashing, can.dashWait, can.times.dash);
+    this.ability($("power"), false, game.power.wait, game.power.full);
     this.point(camera, target === you && you.alive ? ball : null);
   }
   /** Counts frames, and shows how many there were every half second. */

@@ -1,27 +1,33 @@
-// A game: you against 1 to 11 bots, by v1.3.3's free-for-all rules (GenjiBall-CE 1.3.3, src/core). step() runs one tick.
+// A game: you against 1 to 11 bots, by v1.3.3's free-for-all rules (GenjiBall-CE 1.3.3, src/core) and settings (rules.ts).
+// step() runs one tick.
 // It has no match clock: rounds go on until you leave.
-import { Abilities, DEFLECT_TICKS } from "./abilities.ts";
-import { BALL, deflectBall, flyBall, spawnBall, type Ball } from "./ball.ts";
-import { Body, CENTRE, keepApart, type Wish } from "./body.ts";
+import { Abilities } from "./abilities.ts";
+import { deflectBall, flyBall, spawnBall, type Ball } from "./ball.ts";
+import { Body, CENTRE, Pads, keepApart, type Wish } from "./body.ts";
 import { Bot } from "./bot.ts";
-import { Random, Rule, TICK, add, angle, sub, ticks, towards, type Vec } from "./math.ts";
+import { DEFAULTS, type Rules } from "./rules.ts";
+import { Orbit } from "./orbit.ts";
+import { Power } from "./power.ts";
+import { Random, Rule, TICK, add, angle, sub, ticks, towards, unit, type Vec } from "./math.ts";
 
 export const MAX_BOTS = 11;
-const FIRST_COUNTDOWN = 5, NEXT_COUNTDOWN = 2, WIN_PAUSE = 2;
 const DUEL_SPOT: Vec = [15, 0, 0], DUEL_ROOT = 1.5;
 
 export interface Buttons { deflect: boolean; dash: boolean }
-export type Input = Wish & Buttons;
+export type Input = Wish & Buttons & { /** The ability's key is down. */ power?: boolean };
 export type GameEvent =
   | { kind: "round" | "duel" | "spawn" }
   | { kind: "deflect" | "dash" | "swing"; player: Player; at: Vec }
   | { kind: "bounce"; at: Vec }
   | { kind: "skim"; at: Vec }
+  | { kind: "pad" | "power" | "sleep"; player: Player; at: Vec }
   | { kind: "out"; player: Player; by: Player | null; at: Vec }
   | { kind: "won"; player: Player };
 
 export class Player {
-  readonly abilities = new Abilities();
+  readonly abilities: Abilities;
+  readonly pads: Pads;
+  readonly orbit: Orbit;
   readonly bot: Bot | null;
   alive = true;
   wins = 0;
@@ -34,7 +40,10 @@ export class Player {
   readonly dashHeld = new Rule(0, false);
   readonly deflectHeld = new Rule(0, false);
   readonly last: Buttons = { deflect: false, dash: false };
-  constructor(readonly id: number, readonly body: Body, isBot: boolean) {
+  constructor(readonly id: number, readonly body: Body, isBot: boolean, rules: Rules) {
+    this.abilities = new Abilities(rules);
+    this.pads = new Pads(rules);
+    this.orbit = new Orbit(rules);
     this.bot = isBot ? new Bot() : null;
   }
 }
@@ -43,9 +52,12 @@ export class Game {
   readonly random: Random;
   readonly players: Player[] = [];
   readonly you: Player;
+  readonly rules: Rules;
+  /** Your extra ability, if the rules give you one. */
+  readonly power: Power;
   ball: Ball | null = null;
   target: Player | null = null;
-  countdown = FIRST_COUNTDOWN;
+  countdown: number;
   counting = false;
   duel = false;
   rounds = 0;
@@ -58,13 +70,16 @@ export class Game {
   private tick = 0;
   private later: { at: number; run: () => void }[] = [];
 
-  constructor(bots: number, readonly startSpeed: number, seed = Math.floor(Math.random() * 2 ** 31)) {
+  constructor(bots: number, readonly startSpeed: number, { rules = DEFAULTS, seed = Math.floor(Math.random() * 2 ** 31) }: { rules?: Rules; seed?: number } = {}) {
+    this.rules = { ...rules };
+    this.countdown = rules.countdown;
+    this.power = new Power(rules.ability);
     this.random = new Random(seed);
     this.speed = startSpeed;
     for (let id = 0; id <= bots; id++) {
       const at = add(CENTRE, [this.random.int(-10, 10), 8, this.random.int(-10, 10)]);
       const middle = towards([at[0], 0, at[2]], [0, 0, 0]);
-      this.players.push(new Player(id, new Body(at, middle[0] || middle[2] ? middle : [0, 0, 1]), id > 0));
+      this.players.push(new Player(id, new Body(at, middle[0] || middle[2] ? middle : [0, 0, 1], this.rules), id > 0, this.rules));
     }
     this.you = this.players[0];
     this.startRound();
@@ -96,6 +111,9 @@ export class Game {
     for (const p of living) this.move(p, input);
     keepApart(living);
     this.moveBall();
+    if (this.rules.antiOrbit) for (const p of this.living) {
+      if (p.orbit.step(p.body.eye, this.ball, this.target === p)) this.putToSleep(p);
+    }
     this.countDown();
     this.checkRound();
     if (!this.later.some((l) => l.at <= this.tick)) return;
@@ -121,6 +139,9 @@ export class Game {
     const down = can.down;
     body.step(wish, can.step(body.dashing, dash && !down, deflect && !down), down);
     if (p.held) body.put(p.held);
+    const pad = this.counting ? p.pads.step(body, !down && !!(wish.hold ?? wish.jump)) : null;
+    if (pad) this.events.push({ kind: "pad", player: p, at: pad });
+    if (!p.bot && this.power.step(this, p, { crouch: wish.crouch, jump: wish.jump, power: !!input?.power && !down })) this.events.push({ kind: "power", player: p, at: [...body.at] });
     if (!was.dash && body.dashing) this.events.push({ kind: "dash", player: p, at: [...body.at] });
     if (!was.deflect && can.deflecting) this.events.push({ kind: "swing", player: p, at: body.eye });
   }
@@ -130,7 +151,7 @@ export class Game {
   private moveBall() {
     const { ball, target } = this;
     if (!ball || !target?.alive) return;
-    const flight = flyBall(ball, target.eyeFrom, target.body.eye);
+    const flight = flyBall(ball, target.eyeFrom, target.body.eye, true, this.rules);
     for (const at of flight.bounces) this.events.push({ kind: "bounce", at });
     for (const at of flight.skims) this.events.push({ kind: "skim", at });
     if (flight.hit) this.reach(target, ball);
@@ -140,7 +161,7 @@ export class Game {
   private reach(p: Player, ball: Ball) {
     const { body, abilities: can } = p;
     if (p.bot) {
-      if (ball.speed >= BALL.maxSpeed) return this.out(p, ball); // a bot never gets a ball at full speed
+      if (ball.speed === this.rules.maxSpeed) return this.out(p, ball); // a bot never gets a ball at full speed
       if (!can.deflecting && can.canDeflect) {
         can.startDeflect();
         this.events.push({ kind: "swing", player: p, at: body.eye });
@@ -149,7 +170,7 @@ export class Game {
     if (!body.dashing && !can.deflecting) return this.out(p, ball);
     const next = this.aimedAt(p);
     if (body.dashing && can.knockDown()) body.stop();
-    deflectBall(ball, body.facing);
+    deflectBall(ball, body.facing, this.rules);
     p.deflects++;
     if (p === this.you) this.fastest = Math.max(this.fastest, ball.speed);
     this.lastHit = p;
@@ -162,12 +183,17 @@ export class Game {
     const by = this.lastHit !== p ? this.lastHit : null;
     by?.abilities.resetDash();
     this.events.push({ kind: "out", player: p, by, at: [...ball.at] });
+    if (this.rules.endless && this.living.length > 1) {
+      // the ball flies on, at whoever it points to
+      this.target = this.living.reduce((a, b) => (angle(ball.dir, towards(ball.at, b.body.at)) < angle(ball.dir, towards(ball.at, a.body.at)) ? b : a));
+      return;
+    }
     this.removeBall();
     if (this.living.length > 1) this.pickTarget();
   }
   private removeBall() {
     this.ball = this.lastHit = null;
-    this.countdown = NEXT_COUNTDOWN;
+    this.countdown = this.rules.respawn;
   }
   private pickTarget() {
     this.target = this.random.pick(this.living) ?? null;
@@ -178,6 +204,12 @@ export class Game {
     this.speed = Math.min(this.startSpeed, this.speed);
     this.ball = spawnBall(this.target.body.eye, this.speed);
     this.events.push({ kind: "spawn" });
+  }
+
+  private putToSleep(p: Player) {
+    p.abilities.sleep(this.rules.orbitSleep);
+    p.body.push(add(unit(this.ball!.dir), [0, 1, 0]), 10, false);
+    this.events.push({ kind: "sleep", player: p, at: [...p.body.at] });
   }
 
   // --- rounds ---
@@ -191,7 +223,11 @@ export class Game {
     this.wait(0.1, () => {
       this.over = false;
       this.counting = true;
-      this.countdown = FIRST_COUNTDOWN;
+      this.countdown = this.rules.countdown;
+      for (const p of this.players) {
+        p.pads.reset();
+        p.orbit.reset();
+      }
       this.speed = this.startSpeed;
       this.events.push({ kind: "round" });
     });
@@ -205,15 +241,16 @@ export class Game {
       this.duel = false;
       this.rounds++;
       winner.wins++;
+      this.power.reset();
       this.wait(0.25, () => {
         this.counting = false;
         this.events.push({ kind: "won", player: winner });
-        this.wait(WIN_PAUSE, () => {
+        this.wait(this.rules.winPause, () => {
           for (const p of this.players) p.alive = true;
           this.startRound();
         });
       });
-    } else if (living.length === 2 && !this.duel && !this.over) {
+    } else if (living.length === 2 && !this.duel && !this.over && !this.rules.endless) {
       this.duel = true;
       this.wait(TICK, () => this.startDuel(living));
     }
@@ -223,6 +260,8 @@ export class Game {
   private startDuel(two: Player[]) {
     if (this.ball) this.removeBall();
     this.pickTarget();
+    this.power.reset();
+    for (const p of two) p.pads.reset();
     this.wait(0.1, () => {
       this.counting = true;
       two.forEach((p, i) => {
@@ -236,4 +275,3 @@ export class Game {
     });
   }
 }
-export const DEFLECT_SECONDS = DEFLECT_TICKS * TICK;

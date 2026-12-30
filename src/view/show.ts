@@ -1,8 +1,8 @@
 // Draws a game: moves everything between the last two ticks and plays what happened.
 import { CanvasTexture, Color, Mesh, MeshBasicMaterial, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type PerspectiveCamera, type Scene } from "three";
 import { ISLAND } from "../sim/ball.ts";
-import { DEFLECT_SECONDS, type Game, type GameEvent, type Player } from "../sim/game.ts";
-import type { Vec } from "../sim/math.ts";
+import { type Game, type GameEvent, type Player } from "../sim/game.ts";
+import { TICK, type Vec } from "../sim/math.ts";
 import type { Sound } from "../sound.ts";
 import { BallView } from "./ball.ts";
 import { Effects } from "./effects.ts";
@@ -96,6 +96,18 @@ export class Show {
       this.sound.bounce(near);
     } else if (e.kind === "skim") {
       this.effects.ring(at, colour("fg", 0.9), 2, 0.5, true);
+    } else if (e.kind === "pad") {
+      const tint = colour(e.player === game.you ? "green" : "soft", 1.2);
+      this.effects.ring(at.setY(0.05), tint, 3.2, 0.5, true);
+      this.effects.spray(at, tint, 10, 8, new Vector3(0, 1, 0));
+      this.sound.bounce(near);
+    } else if (e.kind === "power") {
+      this.effects.ring(at.setY(at.y + 0.9), colour("green", 1.4), 2.4, 0.45);
+      this.effects.spray(at, colour("green"), 18, 8);
+      this.sound.dash();
+    } else if (e.kind === "sleep") {
+      this.effects.ring(at.setY(at.y + 0.9), colour("soft"), 2, 0.7);
+      this.sound.lost();
     } else if (e.kind === "out") {
       const s = this.shown.get(e.player)!, middle = s.to.clone().setY(s.to.y + 0.8), tint = colour("down", 1.7);
       const push = middle.clone().sub(e.by ? v3(e.by.body.at) : at).setY(0).normalize().multiplyScalar(4);
@@ -127,7 +139,7 @@ export class Show {
       m.dashing = p.body.dashing;
       m.down = p.abilities.down;
       m.chased = target === p && !!game.ball;
-      if (s.swing >= 0) s.swing += dt / DEFLECT_SECONDS;
+      if (s.swing >= 0) s.swing += dt / (you.abilities.times.deflect * TICK);
       if (s.swing > 1) s.swing = -1;
       m.deflect = s.swing;
       s.fighter.update(m, time, dt);

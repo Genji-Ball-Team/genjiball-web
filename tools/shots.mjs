@@ -102,10 +102,10 @@ const scenes = {
     check(!(await shown()), "no bubble behind the menu");
     await page.click("#menu .open-settings");
     check(await shown(), "the bubble is on from the start");
-    for (const tab of ["controls", "graphics", "sound", "game"]) { await page.click(`#tabs [value=${tab}]`); await wait(page, 200); await shot(`settings-${tab}`); }
+    for (const tab of ["controls", "graphics", "sound", "game"]) { await page.click(`#settings .tabs [value=${tab}]`); await wait(page, 200); await shot(`settings-${tab}`); }
     await page.click("#bubble"); check(!(await shown()), "the switch hides the bubble");
     if (mouse) {
-      await page.click("#tabs [value=controls]");
+      await page.click("#settings .tabs [value=controls]");
       await page.click("#bindings .bind >> nth=0"); await wait(page, 100); await shot("settings-waiting");
       await page.keyboard.press("KeyQ");
       check((await page.textContent("#bindings .bind >> nth=0")) === "Q", "Q is shown");
@@ -114,7 +114,7 @@ const scenes = {
       await page.click("#bindings .bind >> nth=4"); await page.keyboard.press("Escape");
       check(await page.isVisible("#settings"), "Esc only stops waiting");
     }
-    await page.reload(); await page.waitForSelector("body[data-ready]", { timeout: 20000 });
+    await page.reload(); await page.waitForSelector("body[data-ready]", { timeout: 8000 });
     check(!(await shown()), "the choice is kept");
     await page.click("#play"); await page.waitForFunction(() => window.gb.game); await wait(page, 300);
     check(!(await shown()), "nor in the game");
@@ -126,8 +126,37 @@ const scenes = {
       await page.evaluate(() => document.exitPointerLock());
     } else await page.click("#touch-pause");
     await page.waitForFunction(() => document.body.dataset.screen === "paused");
-    await page.click("#paused .open-settings"); await page.click("#tabs [value=game]"); await page.click("#bubble"); check(await shown(), "it's back"); await wait(page, 200); await shot("settings-paused");
+    await page.click("#paused .open-settings"); await page.click("#settings .tabs [value=game]"); await page.click("#bubble"); check(await shown(), "it's back"); await wait(page, 200); await shot("settings-paused");
     await page.keyboard.press("Escape"); check(await page.isVisible("#resume"), "Esc closes the settings");
+  },
+  // every tab and preset; what is picked is in the game, and still there after a reload
+  rules: async (page, shot) => {
+    const check = (ok, what) => { if (!ok) throw new Error(`rules: ${what}`); };
+    const label = () => page.textContent("#rules-now"), rules = () => page.evaluate(() => window.gb.picks.rules);
+    const drag = (id, value) => page.fill(id, String(value));
+    check((await label()) === "Rules", "the menu says Rules");
+    await page.click("#menu .open-rules");
+    for (const tab of ["Ball", "Arena", "Players", "Rounds"]) { await page.click(`#rules .tabs [value=${tab}]`); await wait(page, 200); await shot(`rules-${tab}`); }
+    for (const preset of ["Tournament+", "Rapid", "v1", "v7", "Experimental"]) { await page.selectOption("#preset", preset); check((await label()) === `Rules: ${preset}`, `the menu says ${preset}`); }
+    await page.click("#rules .tabs [value=Ball]"); await wait(page, 200); await shot("rules-experimental");
+    await page.evaluate(() => { document.querySelector("#rules [data-tab=Ball]").scrollTop = 1e4; }); await wait(page, 100); await shot("rules-experimental-end");
+    await page.selectOption("#preset", "v7");
+    await page.click("#rules .tabs [value=Arena]"); await drag("#rule-bubble", 6); await drag("#rule-radius", 18); await wait(page, 300); await shot("rules-custom");
+    check((await label()) === "Rules: Custom" && (await page.inputValue("#preset")) === "Custom", "a change makes it custom");
+    await page.click("#rules .tabs [value=Players]"); await page.click("#rules [value=blink]");
+    await page.click("#rules .tabs [value=Rounds]"); await drag("#rule-countdown", 9);
+    await page.click("#rules .back"); check(await page.isVisible("#play"), "Back goes to the menu"); await wait(page, 200); await shot("rules-menu");
+    await page.reload(); await page.waitForSelector("body[data-ready]", { timeout: 8000 });
+    const kept = await rules(); check(kept.bubble === 6 && kept.ability === "blink" && kept.pads && (await label()) === "Rules: Custom", "the rules are kept");
+    await page.click("#play"); await page.waitForFunction(() => window.gb.game);
+    check(await page.evaluate(() => { const r = window.gb.game.rules; return r.bubble === 6 && r.countdown === 9 && r.mobility === "sluggish"; }), "the game plays by them");
+    await page.evaluate(() => { const { game, input } = window.gb; game.you.body.put([12.5, 0, 10]); input.lookAlong([-0.6, -0.1, -1]); }); await wait(page, 400); await shot("pads-waiting");
+    await page.waitForFunction(() => window.gb.game.you.pads.wait === 0); await wait(page, 100); await shot("pads-ready");
+    check(await page.isVisible("#power"), "the ability is on screen");
+    await page.evaluate(() => { const { game, input } = window.gb; game.you.body.put([12, 0, 0]); const take = input.take.bind(input); input.take = () => ({ ...take(), jump: true, hold: true }); window.stopJump = () => (input.take = take); });
+    await page.waitForFunction(() => window.gb.game.you.body.at[1] > 3, null, { timeout: 5000 }); await shot("pads-up"); await page.evaluate(() => window.stopJump());
+    if (await page.evaluate(() => document.body.hasAttribute("data-touch"))) await page.click("#power"); else await page.keyboard.press("KeyQ", { delay: 80 });
+    await page.waitForFunction(() => window.gb.game.power.wait > 0, null, { timeout: 3000 }); await wait(page, 100); await shot("ability-used");
   },
   speed: async (page) => {
     await page.fill("#bots", "11");
@@ -176,7 +205,7 @@ await Promise.all(Object.entries(devices).flatMap(([device, options]) => Object.
   page.on("pageerror", (e) => (bad++, console.log(`${device} ${name}:`, e.stack)));
   try {
     await page.goto(URL_);
-    await page.waitForSelector("body[data-ready]", { timeout: 20000 });
+    await page.waitForSelector("body[data-ready]", { timeout: 8000 });
     await run(page, (what) => page.screenshot({ path: `shots/${device}-${what}.png` }));
   } catch (e) { bad++; console.log(`${device} ${name}: ${e.message.slice(0, 400)}`); }
 })));

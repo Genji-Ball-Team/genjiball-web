@@ -8,6 +8,7 @@ import { Full } from "./ui/full.ts";
 import { Graphics } from "./ui/graphics.ts";
 import { Hud } from "./ui/hud.ts";
 import { flip, keep, setUpMenu } from "./ui/menu.ts";
+import { RulesPanel } from "./ui/rules.ts";
 import { Settings } from "./ui/settings.ts";
 import "./ui/style.css";
 import { Lineup } from "./view/lineup.ts";
@@ -41,20 +42,22 @@ let fought = false; // the ball has been in play this round
 let resized = false, still = false; // still: what's on the canvas is right
 addEventListener("resize", () => (resized = true));
 
-/** On the menu only while the settings are open: there it would hide the moon. */
-function showBubble() {
-  world.bubble.visible = $("bubble").matches(":checked") && (screen !== "menu" || "settings" in document.body.dataset);
+/** The place as the rules have it. On the menu the bubble only shows with a panel open: there it would hide the moon. */
+function arrange() {
+  const rules = game?.rules ?? picks.rules;
+  world.arrange(rules, !!game);
+  world.arena.bubble.visible = picks.bubble && rules.bubble > 0 && (screen !== "menu" || "panel" in document.body.dataset);
 }
 const picks = setUpMenu((now, what) => {
   lineup.bots = now.bots;
   lineup.setSpeed(now.speed, what === "speed");
   Object.assign(input, { sensitivity: now.sens, touchSensitivity: now.touchSens / 100, invert: now.invert });
-  showBubble();
   show.aims = now.aims;
   show.ball.marks = now.marks;
   sound.volume = now.volume / 100;
   sound.hums = now.hum / 100;
   sound.setOn(sound.on);
+  if (what) arrange();
   // the paused game shows it right away
   if (game && screen === "paused") {
     placeCamera(game, 0, 0);
@@ -78,8 +81,9 @@ const graphics = new Graphics(picks, auto, (look) => {
 });
 const settings = new Settings(picks, () => {
   graphics.show();
-  showBubble();
+  arrange();
 });
+const rules = new RulesPanel(picks, arrange);
 const full = new Full(picks, () => {
   const playing = screen === "play" || performance.now() - paused < 500;
   pause();
@@ -95,8 +99,11 @@ function go(to: Screen) {
   screen = to;
   document.body.dataset.screen = to;
   lineup.show(to === "menu");
-  showBubble();
-  if (to === "play") return settings.close();
+  arrange();
+  if (to === "play") {
+    settings.panel.close();
+    return rules.panel.close();
+  }
   sound.ball(null);
   settle();
 }
@@ -107,7 +114,7 @@ async function play() {
   // second: it uses up the click, and the mouse may take a few tries
   void full.enter();
   if (!game) {
-    game = new Game(picks.bots, picks.speed);
+    game = new Game(picks.bots, picks.speed, { rules: picks.rules });
     show.open(game);
     hud.open(game);
     input.lookAlong(game.you.body.facing);
@@ -160,7 +167,7 @@ input.onPress = (what) => {
   if (what === "escape") document.exitPointerLock();
   if (what === "jump") skip();
 };
-input.addTouch($("stick"), { touchDeflect: $("deflect"), touchDash: $("dash"), jump: $("touch-jump") });
+input.addTouch($("stick"), { touchDeflect: $("deflect"), touchDash: $("dash"), touchPower: $("power"), touchJump: $("touch-jump") });
 addEventListener("visibilitychange", () => document.hidden && pause());
 // Ctrl + W closes the tab, and crouching while running is Ctrl + W
 addEventListener("beforeunload", (e) => screen === "play" && !touch && e.preventDefault());
@@ -186,6 +193,7 @@ function announce(g: Game) {
       hud.say(yours ? "You won the round" : "Round lost");
       yours ? sound.won() : sound.lost();
     } else if (e.kind === "out" && e.player === g.you && g.living.length > 1) hud.say("You're out");
+    else if (e.kind === "sleep" && e.player === g.you) hud.say("Asleep: you kept the ball circling");
   }
 }
 /** Plays the rest of the round without showing it. */
@@ -279,6 +287,7 @@ function frame(now: number) {
     }
   }
   world.update(time, show.ball.at, show.ball.colour);
+  if (game) world.arena.update(time, 1 - game.you.pads.wait / game.rules.padCooldown);
   stage.render();
 }
 go("menu");

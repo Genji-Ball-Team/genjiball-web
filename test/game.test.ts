@@ -19,7 +19,7 @@ const good = (g: Game): Input => {
 
 for (const bots of [1, 3, MAX_BOTS]) {
   test(`${bots} bots: rounds are played, won, and start again`, () => {
-    const game = new Game(bots, 60, 7);
+    const game = new Game(bots, 60, { seed: 7 });
     const events = play(game, 600, good);
     const won = events.filter((e) => e.kind === "won");
     expect(game.players).toHaveLength(bots + 1);
@@ -35,7 +35,7 @@ for (const bots of [1, 3, MAX_BOTS]) {
 
 test("the ball starts at the chosen speed, every time", () => {
   for (const speed of [20, 60, 200]) {
-    const game = new Game(2, speed, 3);
+    const game = new Game(2, speed, { seed: 3 });
     let seen = 0;
     play(game, 120, (g) => {
       if (g.events.some((e) => e.kind === "spawn")) {
@@ -49,12 +49,12 @@ test("the ball starts at the chosen speed, every time", () => {
 });
 
 test("standing still gets you out, by a bot or by the first ball", () => {
-  const out = play(new Game(1, 60, 5), 120).find((e) => e.kind === "out" && !e.player.bot);
+  const out = play(new Game(1, 60, { seed: 5 }), 120).find((e) => e.kind === "out" && !e.player.bot);
   expect(out).toBeDefined();
 });
 
 test("the last two are put on opposite sides", () => {
-  const game = new Game(1, 60, 5);
+  const game = new Game(1, 60, { seed: 5 });
   const events = play(game, 0.3);
   expect(events.some((e) => e.kind === "duel")).toBe(true);
   expect(game.players.map((p) => Math.round(p.body.at[0]))).toEqual([-15, 15]);

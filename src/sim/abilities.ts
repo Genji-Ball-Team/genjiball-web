@@ -1,19 +1,24 @@
 // Deflect and dash as Overwatch runs them under v1.3.3's rules. Times are in ticks, measured from Overwatch recordings.
 import { ticks } from "./math.ts";
+import { DEFAULTS, type Rules } from "./rules.ts";
 
-/** Deflect lasts 0.3 s, plus the tick its rule takes to notice. */
-export const DEFLECT_TICKS = 20;
-/** After a deflect, both abilities are locked. */
-export const LOCK_TICKS = ticks(0.5);
-/** From the end of a dash. */
-export const DASH_COOLDOWN = ticks(3.04);
-const KNOCKDOWN = ticks(1);
-const KNOCKDOWN_AGAIN = ticks(0.6);
+/** All of them in ticks. */
+const timesOf = (rules: Rules) => ({
+  /** Plus the tick its rule takes to notice. */
+  deflect: ticks(rules.window) + 1,
+  /** After a deflect, both abilities are locked. */
+  lock: ticks(rules.lockout),
+  /** From the end of a dash. */
+  dash: ticks(rules.dashCooldown),
+  down: rules.knockdown > 0 ? ticks(rules.knockdown) : 0,
+  downAgain: ticks(rules.knockdownAgain),
+});
 /** A press this many ticks early still counts. */
 const EARLY = 8;
 
 export class Abilities {
   tick = 0;
+  readonly times: ReturnType<typeof timesOf>;
   private deflectEnd = 0;
   private lockStart = 0;
   private lockEnd = 0;
@@ -23,6 +28,10 @@ export class Abilities {
   private dashAsked = -1;
   private deflectAsked = -1;
   private wasDashing = false;
+
+  constructor(rules: Rules = DEFAULTS) {
+    this.times = timesOf(rules);
+  }
 
   get deflecting() { return this.tick < this.deflectEnd; }
   get down() { return this.tick < this.upAgain; }
@@ -36,7 +45,7 @@ export class Abilities {
   /** Takes this tick's presses. True when a dash starts. */
   step(dashing: boolean, dash: boolean, deflect: boolean) {
     this.tick++;
-    if (this.wasDashing && !dashing) this.dashReady = this.tick - 1 + DASH_COOLDOWN;
+    if (this.wasDashing && !dashing) this.dashReady = this.tick - 1 + this.times.dash;
     this.wasDashing = dashing;
     if (dash) this.dashAsked = this.tick + EARLY;
     if (deflect) this.deflectAsked = this.tick + EARLY;
@@ -50,15 +59,19 @@ export class Abilities {
   }
   startDeflect() {
     this.deflectAsked = -1;
-    this.deflectEnd = this.lockStart = this.tick + DEFLECT_TICKS;
-    this.lockEnd = this.lockStart + LOCK_TICKS;
+    this.deflectEnd = this.lockStart = this.tick + this.times.deflect;
+    this.lockEnd = this.lockStart + this.times.lock;
   }
   /** Dashing into the ball knocks you down. False when it happened a moment ago. */
   knockDown() {
     if (this.tick < this.noKnockUntil) return false;
-    this.upAgain = this.tick + KNOCKDOWN;
-    this.noKnockUntil = this.tick + KNOCKDOWN_AGAIN;
-    return true;
+    const { down, downAgain } = this.times;
+    this.upAgain = Math.max(this.upAgain, this.tick + down);
+    this.noKnockUntil = this.tick + downAgain;
+    return down > 0;
+  }
+  sleep(seconds: number) {
+    if (seconds > 0) this.upAgain = Math.max(this.upAgain, this.tick + ticks(seconds));
   }
   resetDash() {
     this.dashReady = this.tick;

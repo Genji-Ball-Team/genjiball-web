@@ -1,11 +1,12 @@
 // Everything there is to choose, on the menu and in the settings. It is remembered in this browser.
 import { defaults, kept as keptKeys, type Keys } from "../keys.ts";
+import { DEFAULTS, keptRules, type Rules } from "../sim/rules.ts";
 import type { Choice } from "../view/quality.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
 export type Quality = "auto" | "low" | "medium" | "high" | "custom";
 export interface Picks extends Choice {
-  bots: number; speed: number; sound: boolean; keys: Keys;
+  bots: number; speed: number; sound: boolean; keys: Keys; rules: Rules;
   /** Overwatch's sensitivity, and percent of the usual one for fingers. */
   sens: number; touchSens: number;
   /** Looking up and down the other way round. */
@@ -34,7 +35,7 @@ const SLIDERS = {
 };
 const SWITCHES = ["bubble", "aims", "marks", "shake", "first", "invert"] as const;
 const picks: Picks = {
-  bots: 3, speed: 60, sound: true, keys: defaults(), sens: 5, touchSens: 100, invert: false,
+  bots: 3, speed: 60, sound: true, keys: defaults(), rules: { ...DEFAULTS }, sens: 5, touchSens: 100, invert: false,
   fov: 103, distance: 3.7, first: false, bubble: true, aims: true, marks: true, shake: true, volume: 100, hum: 100,
   quality: "auto", level: -1, resolution: 100, smooth: true, shadows: true, glow: true, rate: false, full: false,
 };
@@ -42,8 +43,9 @@ const picks: Picks = {
 export function setUpMenu(changed: (picks: Picks, what: keyof Picks | null) => void): Picks {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    for (const key of Object.keys(picks)) if (key !== "keys" && typeof kept[key] === typeof picks[key as keyof Picks]) Object.assign(picks, { [key]: kept[key] });
+    for (const key of Object.keys(picks)) if (key !== "keys" && key !== "rules" && typeof kept[key] === typeof picks[key as keyof Picks]) Object.assign(picks, { [key]: kept[key] });
     picks.keys = keptKeys(kept.keys);
+    picks.rules = keptRules(kept.rules);
   } catch { /* nothing kept */ }
   for (const name of Object.keys(SLIDERS) as (keyof typeof SLIDERS)[]) {
     const input = $(name);

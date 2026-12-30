@@ -51,7 +51,7 @@ export class Bot {
 
     let dash = false;
     this.deflectFor = can.deflecting ? this.deflectFor + 1 : 0;
-    if (this.deflectFor === ticks(0.3) && (this.wantsDash || this.follows)) {
+    if (this.deflectFor === ticks(game.rules.window) && (this.wantsDash || this.follows)) {
       dash = true;
       this.wantsDash = this.follows = this.following = false;
     }

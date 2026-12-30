@@ -1,8 +1,9 @@
 // The ball against v1's ball as recorded in Overwatch (7,023 server ticks, two players). Island bounces are left out: v1 handles
 // those differently from this swept ball.
 import { expect, test } from "vitest";
-import { BALL, deflectBall, flyBall, type Ball } from "../src/sim/ball.ts";
+import { deflectBall, flyBall, type Ball } from "../src/sim/ball.ts";
 import { dist, type Vec } from "../src/sim/math.ts";
+import { DEFAULTS } from "../src/sim/rules.ts";
 import { recording } from "./recording.ts";
 
 interface Frame {
@@ -12,7 +13,7 @@ interface Frame {
 const { frames } = recording<{ frames: Frame[] }>("ball.json.gz");
 const nearIsland = ({ ball_pos: [x, y, z] }: Frame) => Math.abs(x) < 20.2 && Math.abs(z) < 20.2 && y < 0;
 const follows = (a: Frame, b?: Frame): b is Frame => !!b && b.server_tick === a.server_tick + 1 && a.ball_out && b.ball_out;
-const ballOf = (f: Frame): Ball => ({ at: [...f.ball_pos], dir: [...f.ball_dir], speed: f.ball_speed, curve: f.dir_rate === BALL.curveRate ? 1 : 0 });
+const ballOf = (f: Frame): Ball => ({ at: [...f.ball_pos], dir: [...f.ball_dir], speed: f.ball_speed, curve: f.dir_rate === DEFAULTS.curveRate ? 1 : 0 });
 const fly = (ball: Ball, slot: number, a: Frame, b: Frame) => flyBall(ball, a.players[slot].eye, b.players[slot].eye, false).hit;
 
 test("a tick of flight lands where Overwatch's ball did", () => {

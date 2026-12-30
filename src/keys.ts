@@ -1,7 +1,7 @@
 // Which keys and mouse buttons do what. Every action has up to two, and one key does one thing.
 export const ACTIONS = {
   deflect: "Deflect", dash: "Dash", jump: "Jump", crouch: "Crouch",
-  forward: "Forward", back: "Back", left: "Left", right: "Right", view: "First or third person", full: "Full screen",
+  forward: "Forward", back: "Back", left: "Left", right: "Right", power: "Ability", view: "First or third person", full: "Full screen",
 } as const;
 export type Action = keyof typeof ACTIONS;
 export type Keys = Record<Action, string[]>;
@@ -9,19 +9,22 @@ export const SLOTS = 2;
 export const DEFAULTS: Keys = {
   deflect: ["KeyE", "mouse2"], dash: ["ShiftLeft", "mouse0"], jump: ["Space"], crouch: ["ControlLeft", "KeyC"],
   forward: ["KeyW", "ArrowUp"], back: ["KeyS", "ArrowDown"], left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"],
-  view: ["KeyR"], full: ["KeyF"],
+  power: ["KeyQ"], view: ["KeyR"], full: ["KeyF"],
 };
 const all = Object.keys(ACTIONS) as Action[];
 export const defaults = (): Keys => structuredClone(DEFAULTS);
 
 /** What was kept in the browser, with the usual keys where that's missing or broken. */
 export function kept(from: unknown): Keys {
-  const keys = defaults();
+  const keys = defaults(), unset: Action[] = [];
   if (!from || typeof from !== "object") return keys;
   for (const action of all) {
     const codes = (from as Partial<Record<Action, unknown>>)[action];
     if (Array.isArray(codes) && codes.length <= SLOTS && codes.every((c) => typeof c === "string")) keys[action] = [...codes];
+    else unset.push(action);
   }
+  // a new action's usual key may already do something else here
+  for (const action of unset) keys[action] = keys[action].filter((code) => !all.some((a) => !unset.includes(a) && keys[a].includes(code)));
   return keys;
 }
 /** Puts `code` in a slot, and takes it away from whatever had it. */

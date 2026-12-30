@@ -1,13 +1,14 @@
 // The place: Workshop Island, a tall block on rocks with the sea far below, and the logo as the moon. There are three
 // waters, as in v1: players float on an unseen surface at the island's edge (sim/body.ts), the ball skims on another at
-// -15 (sim/ball.ts), and only the sea at the bottom is drawn.
+// -15 (sim/rules.ts), and only the sea at the bottom is drawn.
 import {
   BoxGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PlaneGeometry,
-  Scene, ShaderMaterial, SphereGeometry, Vector3, BackSide, DoubleSide, Color, IcosahedronGeometry, BufferAttribute, BufferGeometry, DataTexture, Fog, LinearFilter, LinearMipmapLinearFilter, Points, PointsMaterial, RepeatWrapping, type WebGLRenderer,
+  Scene, ShaderMaterial, SphereGeometry, Vector3, BackSide, Color, IcosahedronGeometry, BufferAttribute, BufferGeometry, DataTexture, Fog, LinearFilter, LinearMipmapLinearFilter, Points, PointsMaterial, RepeatWrapping, type WebGLRenderer,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { BALL_WATER, ISLAND } from "../sim/ball.ts";
-import { BUBBLE, CENTRE } from "../sim/body.ts";
+import { ISLAND } from "../sim/ball.ts";
+import { DEFAULTS, waterOf, type Rules } from "../sim/rules.ts";
+import { Arena, circleOf } from "./arena.ts";
 import { Random } from "../sim/math.ts";
 import { C, LOGO_GLSL, colour, glsl } from "./theme.ts";
 
@@ -136,13 +137,13 @@ const waterMaterial = () => new ShaderMaterial({
 });
 
 /** The floor's lines are worked out per pixel, so they stay thin and sharp at any distance. */
-function floorMaterial() {
+function floorMaterial(circle: { value: number }) {
   const material = new MeshStandardMaterial({ color: colour("raised", 1.5), roughness: 0.78, metalness: 0 });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 at;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nat = (modelMatrix * vec4(position, 1.)).xyz;");
-    const ring = Math.sqrt(BUBBLE ** 2 - CENTRE[1] ** 2);
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 at; ${LOGO_GLSL}
+    shader.uniforms.circle = circle;
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 at; uniform float circle; ${LOGO_GLSL}
       float lines(vec2 p, float every, float wide) {
         vec2 q = abs(fract(p / every - .5) - .5) * every, w = fwidth(p);
         vec2 l = (1. - smoothstep(vec2(wide), vec2(wide) + w * 1.2, q)) * min(vec2(1.), vec2(wide * 2.) / w);
@@ -151,13 +152,13 @@ function floorMaterial() {
       .replace("#include <color_fragment>", `#include <color_fragment>
       float top = step(-.001, at.y);
       diffuseColor.rgb = mix(diffuseColor.rgb, ${glsl("edge", 0.55)}, top * max(lines(at.xz, 2., .008) * .55, lines(at.xz, 10., .016)));
-      vec2 mid = vec2(at.x, -at.z) / ${ring.toFixed(3)};
+      vec2 mid = vec2(at.x, -at.z) / circle;
       float away = length(mid), soft = fwidth(away) + 1e-4;
       float mark = logo(mid / .86, soft);
-      float circle = 1. - smoothstep(.006, .006 + soft * 1.5, abs(away - 1.));
+      float line = 1. - smoothstep(.006, .006 + soft * 1.5, abs(away - 1.));
       diffuseColor.rgb = mix(diffuseColor.rgb, ${glsl("panel")}, top * (1. - smoothstep(1. - soft, 1., away)));
       diffuseColor.rgb = mix(diffuseColor.rgb, ${glsl("green", 0.55)}, top * mark * .4);
-      diffuseColor.rgb = mix(diffuseColor.rgb, ${glsl("green")}, top * circle);`)
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${glsl("green")}, top * line);`)
       // the green line along the edge again: from afar the one below is thinner than a pixel, and without anti-aliasing it breaks up
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       float rim = ${ISLAND.toFixed(1)} - max(abs(at.x), abs(at.z)), fine = fwidth(rim);
@@ -182,7 +183,7 @@ function wallMaterial() {
   return material;
 }
 
-/** Rocks round the foot of the block. They stay below the ball's water, so the ball never flies through one. */
+/** Rocks round the foot of the block. They stay below the ball's usual water, so the ball never flies through one. */
 function rocks() {
   const random = new Random(7), between = (a: number, b: number) => a + (b - a) * random.next(), all: BufferGeometry[] = [];
   const rock = (x: number, y: number, z: number, wide: number, high: number) => {
@@ -191,7 +192,7 @@ function rocks() {
       const v = new Vector3().fromBufferAttribute(p, i), key = v.toArray().map((n) => n.toFixed(3)).join();
       if (!moved.has(key)) moved.set(key, v.clone().multiplyScalar(between(0.78, 1.16)).multiply(new Vector3(wide, high, wide * 0.8)).applyAxisAngle(new Vector3(0, 1, 0), turn).add(new Vector3(x, y, z)));
       const to = moved.get(key)!;
-      p.setXYZ(i, to.x, Math.min(to.y, BALL_WATER - 0.6), to.z);
+      p.setXYZ(i, to.x, Math.min(to.y, waterOf(DEFAULTS) - 0.6), to.z);
     }
     all.push(g);
   };
@@ -201,30 +202,6 @@ function rocks() {
     for (let i = 0; i < 9; i++) put(between(-25, 25), between(24.5, 28.5), SEA + between(-0.2, 0.2), between(0.35, 1.1), between(0.4, 0.9));
   }
   return mergeGeometries(all);
-}
-
-/** The black bubble players are pushed out of. Its rim catches the light, so it reads as a ball and not as a stain. */
-function bubble() {
-  const mesh = new Mesh(new SphereGeometry(BUBBLE, 64, 40), new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide,
-    vertexShader: `varying vec3 n, eye; void main() {
-      vec4 seen = modelViewMatrix * vec4(position, 1.);
-      n = normalMatrix * normal;
-      eye = -seen.xyz;
-      gl_Position = projectionMatrix * seen;
-    }`,
-    fragmentShader: `varying vec3 n, eye; void main() {
-      float rim = 1. - abs(dot(normalize(n), normalize(eye))), line = pow(rim, 5.);
-      // the camera goes through it: no hard edge right in front of you
-      float a = (.2 + .3 * rim * rim + .4 * line) * smoothstep(.2, 1.6, length(eye));
-      gl_FragColor = vec4(mix(${glsl("bg", 0.5)}, ${glsl("soft", 0.42)}, line), a);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-  }));
-  mesh.position.set(...CENTRE);
-  mesh.renderOrder = -1; // the ball's glow and the countdown go on top
-  return mesh;
 }
 
 /** Something to see yourself turn by when you look up. A few are bigger. */
@@ -257,8 +234,8 @@ export function createWorld(renderer: WebGLRenderer, scene: Scene, shadows: numb
   const water = new Mesh(new PlaneGeometry(2400, 2400), waterMaterial());
   water.rotation.x = -Math.PI / 2;
   water.position.y = SEA;
-  const island = new Group();
-  const slab = new Mesh(new BoxGeometry(ISLAND * 2, 0.7, ISLAND * 2), floorMaterial());
+  const island = new Group(), circle = { value: circleOf(DEFAULTS) };
+  const slab = new Mesh(new BoxGeometry(ISLAND * 2, 0.7, ISLAND * 2), floorMaterial(circle));
   slab.position.y = -0.35;
   slab.receiveShadow = true;
   const part = (half: number, top: number, bottom: number, material: MeshStandardMaterial) => {
@@ -280,8 +257,8 @@ export function createWorld(renderer: WebGLRenderer, scene: Scene, shadows: numb
     line.rotation.y = across * Math.PI / 2;
     island.add(line);
   }
-  const middle = bubble();
-  scene.add(sky, stars(), water, island, middle);
+  scene.add(sky, stars(), water, island);
+  const arena = new Arena(scene);
 
   // light: soft from above, the moon from behind
   const key = new DirectionalLight(C.fg, 2.3);
@@ -301,7 +278,12 @@ export function createWorld(renderer: WebGLRenderer, scene: Scene, shadows: numb
 
   const { uniforms } = water.material;
   return {
-    bubble: middle,
+    arena,
+    /** What the rules change about the place. The menu only shows the middle. */
+    arrange(rules: Rules, playing: boolean) {
+      circle.value = circleOf(rules);
+      arena.set(rules, playing);
+    },
     update(time: number, ball: Vector3 | null, ballColour: typeof uniforms.ballColour.value) {
       uniforms.time.value = time;
       if (ball) uniforms.ball.value.copy(ball);
