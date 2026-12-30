@@ -1,13 +1,15 @@
 # Genji Ball for the web
 
-[Genji Ball](https://github.com/Genji-Ball-Team/GenjiBall-CE) v1.3.3 in the browser, against 1 to 11 bots: **[game.genjiball.us](https://game.genjiball.us)**
+[Genji Ball](https://github.com/Genji-Ball-Team/GenjiBall-CE) v1.3.3 in the browser, against bots or with friends: **[game.genjiball.us](https://game.genjiball.us)**
 
-You pick how many bots, the ball's starting speed and v1.3.3's rules, and can send all of it to someone as a link. The last
-15 seconds can be watched again and saved as a video. View, keys, HUD, crosshair, graphics and sound are in the settings.
+You pick how many bots, the ball's starting speed and v1.3.3's rules, and can send all of it to someone as a link. Up to 12
+people can play in a room: one opens it, the others join by its link. The last 15 seconds of a game against bots can be
+watched again and saved as a video. View, keys, HUD, crosshair, graphics and sound are in the settings.
 
 ```
 npm ci
 npm run dev        # http://localhost:4143
+npm run rooms      # the room server, for playing with friends on the dev server
 npm run check      # types, tests, build
 npm run shots      # pictures of every screen in shots/, needs the dev server
 npm run deploy     # checks, then uploads to game.genjiball.us

@@ -2,7 +2,7 @@
   "name": "genjiball-web",
   "private": true,
   "version": "0.0.0",
-  "description": "Genji Ball in the browser, against bots",
+  "description": "Genji Ball in the browser, against bots or with friends",
   "type": "module",
   "scripts": {
     "dev": "vite",

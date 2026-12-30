@@ -92,7 +92,7 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 .friends p { margin: 0; font-size: 0.95rem; }
 .room .room-name { font-size: 2.2rem; font-weight: var(--display-weight); font-stretch: var(--display-width); line-height: 1; letter-spacing: 0.06em; user-select: text; -webkit-user-select: text; }
 .room { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-[data-panel] #friends { align-content: center; }
+[data-panel] #friends { align-content: safe center; }
 [data-online] #paused .pair:has(#leave) { grid-template-columns: 1fr; }
 /* came by a link: joining is what they want */
 .friends.invited { display: flex; flex-direction: column; }
@@ -271,6 +271,8 @@ body:not([data-edit]) :is(#hud, #touch) .gone { display: none; }
   .switches { row-gap: 4px; margin: 0; }
   .panel [data-tab]:not([hidden]) { gap: 10px; }
   [data-panel] #rules { grid-template: auto auto minmax(0, 1fr) / auto 1fr auto; }
+  #friends h1 { font-size: 1.7rem; }
+  .friends { gap: 10px; }
   /* the preset takes the title's place */
   #rules > h1 { position: absolute; clip-path: inset(50%); }
   #rules > gb-field { grid-area: 1 / 1 / 2 / 3; }

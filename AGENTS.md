@@ -1,12 +1,13 @@
 # Genji Ball for the web: notes for coding agents
 
 A new game from 2026-12-30: TypeScript, Vite, Three.js and `@genji-ball-team/ui` for colours, font and buttons.
-Live at game.genjiball.us. `npm run deploy` checks, builds and uploads it (`wrangler.toml`): ask before deploying, and only to the
+Live at game.genjiball.us. `npm run deploy` checks, builds and uploads it with the room server (`wrangler.toml`): ask before deploying, and only to the
 Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
 
 ## Where things are
 
 - `src/sim/` is the game itself: v1.3.3 at 62.5 ticks a second. No Three.js, no DOM. What it plays by is in `sim/rules.ts`.
+- `src/net/` is playing with friends, `worker/` the server that introduces them to each other (Cloudflare Worker + Durable Object).
 - `src/view/` draws it, `src/ui/` is the menu and HUD, `src/main.ts` ties the screens together.
 - `test/` replays recordings from Overwatch (`test/recordings/`) and compares the ball and the movement tick by tick.
   Keep those tests passing: they are why it plays like the real thing. Bounces off the island aren't in the recordings.
@@ -29,6 +30,20 @@ Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
 - **Replays** (`src/replay/`): `tape.ts` writes down every tick of the last 15 seconds (numbers, not a video, so it costs next to
   nothing while you play) and gives it back as a `Film`, which `view/show.ts` draws like a game: it only knows `Played`. Something
   new that `Show` reads from a game has to go on the tape too. `video.ts` films the canvas while the replay plays.
+- **Rooms.** One player's browser is the host and runs the game (`net/host.ts`), guests connect to it directly (WebRTC, `net/peer.ts`).
+  The server only passes notes until they are connected, and has to stay within Cloudflare's free plan: files never run the Worker, the
+  room sleeps (hibernating WebSockets). There is no relay, so on some networks two people can't connect.
+- **Netcode.** The ball always flies in the time of whoever it's after: their browser moves it at once (`Mirror` in `net/guest.ts`), the
+  host plays exactly the inputs they send, one by one, and holds the ball until they have seen it coming (`patience` in `sim/game.ts`).
+  After a deflect the ball is drawn a bit slower so that it arrives together with the real one (`net/ball.ts`). So nothing jumps and what
+  you saw is what counts. `test/net.test.ts` plays over a made-up bad network; `tools/rooms.mjs` with real browsers (needs `npm run rooms`).
+  Anything new a player carries from tick to tick is sent by itself (`net/state.ts` walks the fields), but keep every field there from the start.
+- **What a guest sends may be anything.** The host only takes inputs from it. Names are text, never HTML.
+- **Login with Discord** (`worker/login.ts`) only gives you your name for now. It is off until the secrets `DISCORD_CLIENT_SECRET` and
+  `SESSION_SECRET` are set. People are known by their Discord user id, as on the cards site, so accounts can be linked later. Don't show
+  anything about that yet.
+- **Online there is no pause, replay or skipping:** the game goes on, also in a hidden tab (`net/beat.ts`). Bots fill up to the number picked.
+- **Sounds** are in `public/sounds`, made with ElevenLabs, kept simple and quiet. Loudness per sound is in `src/sound.ts`.
 - **Links** (`ui/link.ts`): the bots, starting speed and every changed rule after the `#`. Renaming a rule breaks old links.
   A dev address on http has no clipboard API: `copy` has the old way as well.
 - **The HUD** (`ui/layout.ts`, `ui/editor.ts`): style.css has the usual places, a moved part gets inline styles instead. Fingers have
