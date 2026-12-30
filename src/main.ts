@@ -2,18 +2,22 @@ import "@genji-ball-team/ui/button.js";
 import { MathUtils, Vector3 } from "three";
 import { Input, facingOf } from "./input.ts";
 import { Replay, enough } from "./replay/replay.ts";
+import { Hosting, Visiting, type Listener, type Party } from "./net/party.ts";
+import type { Match } from "./net/match.ts";
 import { Tape } from "./replay/tape.ts";
 import { Game } from "./sim/game.ts";
-import { TICK, type Vec } from "./sim/math.ts";
+import { TICK, towards, type Vec } from "./sim/math.ts";
 import { Sound } from "./sound.ts";
 import { drawing } from "./ui/crosshair.ts";
 import { CrosshairPanel } from "./ui/crosshair-panel.ts";
 import { Editor } from "./ui/editor.ts";
+import { Friends } from "./ui/friends.ts";
 import { Full } from "./ui/full.ts";
 import { Graphics } from "./ui/graphics.ts";
 import { Hud } from "./ui/hud.ts";
 import { setupOf, type Setup } from "./ui/link.ts";
 import { flip, keep, setUpMenu, slide } from "./ui/menu.ts";
+import { Names } from "./ui/names.ts";
 import { RulesPanel } from "./ui/rules.ts";
 import { Settings } from "./ui/settings.ts";
 import "./ui/style.css";
@@ -47,7 +51,9 @@ const lineup = new Lineup(stage.scene, show.ball, show.effects);
 
 type Screen = "menu" | "play" | "paused" | "replay";
 let screen: Screen = "menu";
-let game: Game | null = null;
+let game: Match | null = null;
+/** The room you're in. Its game goes on whatever you are looking at. */
+let party: Party | null = null;
 let tape: Tape | null = null;
 let owed = 0; // seconds the game still has to catch up with
 let skipping = false;
@@ -62,10 +68,10 @@ addEventListener("resize", () => (resized = true));
 function arrange() {
   // switched off, it is gone: nothing unseen may push you
   const bubble = picks.bubble ? picks.rules.bubble : 0;
-  if (game) game.rules.bubble = bubble;
+  if (game && !party) game.rules.bubble = bubble;
   const rules = game?.rules ?? { ...picks.rules, bubble };
   world.arrange(rules, !!game);
-  world.arena.bubble.visible = bubble > 0 && (screen !== "menu" || "panel" in document.body.dataset);
+  world.arena.bubble.visible = picks.bubble && rules.bubble > 0 && (screen !== "menu" || "panel" in document.body.dataset);
 }
 const picks = setUpMenu((now, what) => {
   lineup.bots = now.bots;
@@ -136,6 +142,7 @@ function go(to: Screen) {
   arrange();
   if (to === "play") {
     settings.panel.close();
+    friends.panel.close();
     return rules.panel.close();
   }
   sound.ball(null);
@@ -145,7 +152,7 @@ function go(to: Screen) {
 let asked = 0, asks = 0;
 const note = (text: string) => document.querySelectorAll(".note").forEach((e) => (e.textContent = text));
 async function play() {
-  if (stage.lost || asked) return;
+  if (stage.lost || asked || (party && !party.hosting && !game)) return;
   const mine = (asked = ++asks);
   sound.start();
   input.keys = picks.keys;
@@ -161,34 +168,123 @@ async function play() {
   // second: it uses up the click, and the mouse may take a few tries
   void full.enter();
   if (!game) {
-    game = new Game(picks.bots, picks.speed, { rules: picks.rules });
-    tape = new Tape(game);
-    $("from-link").hidden = true;
-    show.open(game);
-    hud.open(game);
-    input.lookAlong(game.you.body.facing);
-    owed = 0;
-    skipping = fought = false;
+    const { bots, speed } = picks, rules = { ...picks.rules, bubble: picks.bubble ? picks.rules.bubble : 0 };
+    if (party && !(party instanceof Hosting)) return;
+    begin(party ? party.start(bots, speed, rules) : new Game(bots, speed, { rules }));
   }
   go("play");
 }
+function begin(match: Match) {
+  if (screen === "replay") closeReplay();
+  game = match;
+  tape = new Tape(match);
+  $("from-link").hidden = true;
+  show.open(match);
+  hud.open(match);
+  input.lookAlong(match.you.alive ? match.you.body.facing : [0, 0, 1]);
+  owed = 0;
+  skipping = fought = false;
+  roster();
+}
 function pause() {
   if (screen !== "play" || !game) return;
+  if (party) friends.show(party);
   $("stat-wins").textContent = `${game.you.wins} of ${game.rounds}`;
   $("stat-deflects").textContent = String(game.you.deflects);
-  $("stat-speed").textContent = game.fastest.toFixed(0);
+  $("stat-speed").textContent = game.you.fastest.toFixed(0);
   paused = performance.now();
   document.exitPointerLock?.();
   input.release();
   go("paused");
   $("resume").focus();
 }
+/** Back to the menu. A room of yours stays open, one you visit you leave. */
 function leave() {
+  if (party instanceof Hosting) party.stop();
+  else if (party) return leaveRoom();
+  end();
+}
+function end(why = "") {
   asked = 0;
-  note("");
   show.close();
   game = tape = null;
+  document.exitPointerLock?.();
+  input.release();
   go("menu");
+  note(why);
+  friends.show(party);
+}
+
+// --- with friends ---
+
+const names = new Names();
+function roster(news?: string) {
+  document.body.toggleAttribute("data-online", !!party);
+  names.set(new Map(game && party ? party.people.filter((p) => !p.you && p.seat >= 0).map((p) => [p.seat, p.name]) : []));
+  friends.show(party);
+  if (news && game) hud.say(news);
+}
+const listener: Listener = {
+  changed: roster,
+  started: (match) => {
+    const playing = screen === "play";
+    friends.panel.close();
+    settings.panel.close();
+    rules.panel.close();
+    begin(match);
+    // the browser only takes the mouse after a click
+    if (!playing) {
+      go("paused");
+      $("resume").focus();
+    }
+  },
+  stopped: () => {
+    end();
+    friends.panel.open($("friends-now"));
+  },
+  ended: (why) => {
+    party = null;
+    roster();
+    end();
+    friends.say(why);
+    friends.panel.open($("friends-now"));
+  },
+};
+const friends = new Friends({
+  open: (name) => {
+    sound.start();
+    party = new Hosting(name, listener);
+    roster();
+  },
+  join: (name, code) => {
+    sound.start();
+    party = new Visiting(name, code, listener);
+    roster();
+  },
+  leave: leaveRoom,
+  remove: (id) => party instanceof Hosting && party.remove(id),
+  turned: () => {
+    arrange();
+    asked = 0;
+  },
+});
+function leaveRoom() {
+  party?.leave();
+  party = null;
+  roster();
+  end();
+}
+/** A tab nobody looks at isn't drawn any more, but the game in a room has to go on. */
+if (window.Worker) {
+  let beat = 0;
+  new Worker(new URL("./net/beat.ts", import.meta.url), { type: "module" }).onmessage = () => {
+    const now = performance.now(), gap = now - beat;
+    beat = now;
+    if (!document.hidden || !party || !game) return;
+    owed += Math.min(0.5, gap / 1000);
+    for (; owed >= TICK; owed -= TICK) tick(game);
+    last = now;
+  };
 }
 
 // --- the last seconds again ---
@@ -200,7 +296,7 @@ const replay = new Replay(show, stage, canvas as HTMLCanvasElement, sound, (film
 });
 function openReplay() {
   pause();
-  if (screen !== "paused" || !tape || !enough(tape.count) || stage.lost) return;
+  if (party || screen !== "paused" || !tape || !enough(tape.count) || stage.lost) return;
   back = show.aside();
   replay.open(tape.film());
   go("replay");
@@ -249,9 +345,9 @@ function useLink() {
   };
 }
 useLink();
-addEventListener("hashchange", useLink);
+addEventListener("hashchange", () => friends.arrive(location.hash) || useLink());
 function skip() {
-  if (game && !game.you.alive) skipping = true;
+  if (game && !party && !game.you.alive) skipping = true;
 }
 const nameSound = () => ($("sound").textContent = sound.on ? "Turn sound off" : "Turn sound on");
 nameSound();
@@ -260,7 +356,7 @@ $("menu").addEventListener("submit", (e) => {
   e.preventDefault();
   void play();
 });
-$("resume").addEventListener("click", () => void play());
+for (const id of ["resume", "room-play"]) $(id).addEventListener("click", () => void play());
 $("leave").addEventListener("click", leave);
 $("skip").addEventListener("click", skip);
 $("touch-pause").addEventListener("click", pause);
@@ -283,7 +379,7 @@ input.onPress = (what) => {
 input.addTouch($("stick"), { touchDeflect: $("deflect"), touchDash: $("dash"), touchPower: $("power"), touchJump: $("touch-jump") });
 addEventListener("visibilitychange", () => document.hidden && pause());
 // Ctrl + W closes the tab, and crouching while running is Ctrl + W
-addEventListener("beforeunload", (e) => screen === "play" && !touch && e.preventDefault());
+addEventListener("beforeunload", (e) => (screen === "play" || (party?.hosting && party.people.length > 1)) && !touch && e.preventDefault());
 
 let pressed = "";
 addEventListener("pointerdown", (e) => (pressed = e.pointerType), true);
@@ -297,32 +393,34 @@ addEventListener("click", (e) => {
 
 // --- one frame ---
 
-function tick(g: Game) {
+function tick(g: Match) {
   if (!g.you.alive) input.forget();
-  g.step(g.you.alive ? input.take() : null);
+  g.step(g.you.alive && screen === "play" ? input.take() : null);
   if (skipping) return;
   show.ticked(g, camera.position);
   tape!.record(input.yaw, input.pitch);
   announce(g);
 }
-function announce(g: Game) {
+function announce(g: Match) {
   for (const e of g.events) {
     if (e.kind === "spawn") fought = true;
     else if (e.kind === "duel") {
-      if (g.you.alive) input.lookAlong(g.you.body.facing);
+      if (g.you.alive) input.lookAlong(party ? towards(g.you.body.at, [0, g.you.body.at[1], 0]) : g.you.body.facing);
       hud.say("Final duel");
     } else if (e.kind === "won") {
       const yours = e.player === g.you;
       fought = false;
       settle();
-      hud.say(yours ? "You won the round" : "Round lost");
+      const name = party?.people.find((p) => p.seat === e.player.id)?.name;
+      hud.say(yours ? "You won the round" : name ? `${name} won the round` : "Round lost");
+      if (party instanceof Hosting) party.tellPeople();
       yours ? sound.won() : sound.lost();
-    } else if (e.kind === "out" && e.player === g.you && g.living.length > 1) hud.say("You're out");
+    } else if (e.kind === "out" && e.player === g.you && g.players.filter((p) => p.alive).length > 1) hud.say("You're out");
     else if (e.kind === "sleep" && e.player === g.you) hud.say("Asleep: you kept the ball circling");
   }
 }
 /** Plays the rest of the round without showing it. */
-function skipRound(g: Game) {
+function skipRound(g: Match) {
   const until = performance.now() + 12;
   while (performance.now() < until) {
     tick(g);
@@ -368,6 +466,11 @@ function placeCamera(g: Played, eyes: Vec, pitch: number, time: number, dt: numb
     camera.rotation.z += Math.sin(time * 77) * k * 1.3;
   }
 }
+/** Where someone is on your screen. */
+function whereIs(seat: number) {
+  const p = game!.players[seat];
+  return p.alive ? show.fighterOf(p)?.motion.at ?? null : null;
+}
 function menuCamera(time: number, dt: number) {
   const phone = innerWidth <= Math.min(760, innerHeight), drift = calm ? 0 : Math.sin(time * 0.18);
   stage.fov = phone ? 46 : 62;
@@ -389,8 +492,8 @@ function frame(now: number) {
     graphics.apply();
   }
   // nothing moves: no need to draw it again and again
-  if (screen === "paused" && still) return;
-  still = screen === "paused";
+  if (screen === "paused" && still && !party) return;
+  still = screen === "paused" && !party;
   if (skipping || still || screen === "replay") auto.wait();
   else auto.frame(gap, between());
   if (picks.rate && screen === "play") hud.rate(now);
@@ -402,7 +505,7 @@ function frame(now: number) {
   } else if (screen === "replay") {
     replay.frame(time, dt);
   } else if (game) {
-    const running = screen === "play";
+    const running = screen === "play" || !!party;
     if (running && skipping) skipRound(game);
     else if (running) for (owed += dt; owed >= TICK; owed -= TICK) tick(game);
     if (running) {
@@ -414,6 +517,7 @@ function frame(now: number) {
       const side = at ? look.copy(at).applyMatrix4(camera.matrixWorldInverse).normalize().x : 0;
       sound.ball(at ? at.distanceTo(camera.position) : null, game.speed, side);
       hud.update(game, camera, at);
+      if (party) names.update(whereIs, camera);
     }
   }
   world.update(time, show.ball.at, show.ball.colour);
@@ -422,8 +526,9 @@ function frame(now: number) {
   if (screen === "replay") replay.drawn();
 }
 go("menu");
+friends.arrive(location.hash);
 await stage.warm(show.effects.samples);
 last = performance.now();
 stage.renderer.setAnimationLoop(frame);
 document.body.dataset.ready = "";
-if (import.meta.env.DEV) Object.assign(window, { gb: { get game() { return game; }, stage, input, show, lineup, auto, graphics, picks, replay, get tape() { return tape; } } });
+if (import.meta.env.DEV) Object.assign(window, { gb: { get game() { return game; }, stage, input, show, lineup, auto, graphics, picks, replay, get tape() { return tape; }, get party() { return party; } } });

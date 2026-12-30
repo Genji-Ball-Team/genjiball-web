@@ -7,6 +7,7 @@ import type { Rules } from "../sim/rules.ts";
 import type { Actor, Played } from "../view/show.ts";
 
 export interface Fighting extends Actor {
+  gone: boolean;
   readonly abilities: Abilities;
   readonly pads: Pads;
   readonly power: Power;

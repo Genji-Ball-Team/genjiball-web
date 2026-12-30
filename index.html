@@ -38,6 +38,7 @@
         <gb-button class="open-rules"><span id="rules-now">Rules</span></gb-button>
         <gb-button class="open-settings">Settings</gb-button>
       </div>
+      <gb-button class="open-friends" id="friends-now">Play with friends</gb-button>
       <p class="note" role="status"></p>
       <p id="from-link" role="status" hidden>Set up by a link. <button type="button" id="undo-link">Undo</button></p>
       <dl class="keys mouse">
@@ -54,17 +55,19 @@
     </form>
 
     <section id="paused" class="side" aria-labelledby="paused-title">
-      <h1 id="paused-title">Paused</h1>
-      <dl class="stats">
+      <h1 id="paused-title"><span class="alone">Paused</span><span class="online">Room <span class="room-name"></span></span></h1>
+      <ul class="people online"></ul>
+      <gb-button class="copy-room online">Copy link</gb-button>
+      <dl class="stats alone">
         <div><dt>Rounds won</dt><dd id="stat-wins"></dd></div>
         <div><dt>Deflects</dt><dd id="stat-deflects"></dd></div>
         <div><dt>Fastest deflect</dt><dd id="stat-speed"></dd></div>
       </dl>
-      <gb-button variant="primary" id="resume">Resume</gb-button>
+      <gb-button variant="primary" id="resume"><span class="alone">Resume</span><span class="online">Play</span></gb-button>
       <p class="note" role="status"></p>
       <div class="pair">
         <gb-button id="open-replay">Replay</gb-button>
-        <gb-button id="leave">Back to menu</gb-button>
+        <gb-button id="leave"><span class="visits online">Leave room</span><span class="alone">Back to menu</span><span class="hosts online">End game</span></gb-button>
       </div>
       <div class="pair">
         <gb-button variant="ghost" class="open-settings">Settings</gb-button>
@@ -155,7 +158,33 @@
       <div class="ends"><gb-button id="copy-link">Copy link</gb-button><gb-button class="back">Back</gb-button></div>
     </section>
 
+    <section id="friends" class="side panel" aria-labelledby="friends-title">
+      <h1 id="friends-title">Play with friends</h1>
+      <div id="friends-out" class="friends">
+        <gb-field label="Your name"><input id="my-name" maxlength="20" autocomplete="nickname" spellcheck="false" data-first /></gb-field>
+        <p id="logged" hidden>Logged in as <b></b>. <button type="button" id="log-out">Log out</button></p>
+        <gb-button id="discord" hidden>Log in with Discord</gb-button>
+        <gb-button variant="primary" id="room-open">Open a room</gb-button>
+        <form id="join">
+          <gb-field label="Room code"><input id="room-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" /></gb-field>
+          <gb-button type="submit">Join</gb-button>
+        </form>
+        <p>Browsers connect to the host directly, so host and guest can see each other's IP address.</p>
+      </div>
+      <div id="friends-in" class="friends" hidden>
+        <div class="room"><b class="room-name"></b><gb-button class="copy-room">Copy link</gb-button></div>
+        <p id="room-state" role="status"></p>
+        <ul class="people"></ul>
+        <p class="hosts">Bots and rules are as on the menu. If you close this page, the room is gone.</p>
+        <gb-button variant="primary" id="room-play" class="hosts">Play</gb-button>
+        <gb-button class="leave-room">Leave room</gb-button>
+      </div>
+      <p id="friends-note" class="note" role="status"></p>
+      <gb-button class="back">Back</gb-button>
+    </section>
+
     <div id="hud">
+      <div id="names" class="online" aria-hidden="true"></div>
       <div id="alive" role="img"></div>
       <output id="ball-speed" class="gb-num"></output>
       <p id="score"></p>

@@ -7,13 +7,13 @@ kbd {
   display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid var(--key); border-radius: var(--r-chip);
   background: var(--raised); color: var(--soft); font: var(--title-weight) 0.75rem var(--font); font-stretch: 85%; white-space: nowrap;
 }
-body:not([data-screen="menu"]) #menu, body:not([data-screen="paused"]) #paused, [data-panel] :is(#menu, #paused), body:not([data-panel="settings"]) #settings, body:not([data-panel="rules"]) #rules, body:not([data-screen="play"]):not([data-edit]) :is(#hud, #touch), [data-edit] .panel, body:not([data-edit]) #edit, body:not([data-screen="replay"]) #replay, body:not([data-touch]) #touch { display: none !important; }
+body:not([data-screen="menu"]) #menu, body:not([data-screen="paused"]) #paused, [data-panel] :is(#menu, #paused), body:not([data-panel="settings"]) #settings, body:not([data-panel="rules"]) #rules, body:not([data-panel="friends"]) #friends, body:not([data-screen="play"]):not([data-edit]) :is(#hud, #touch), [data-edit] .panel, body:not([data-edit]) #edit, body:not([data-screen="replay"]) #replay, body:not([data-touch]) #touch { display: none !important; }
 [data-touch] .mouse, body:not([data-touch]) .fingers { display: none !important; }
 
 /* --- menu and pause --- */
 .side {
   position: fixed; inset: 3px auto 0 0; width: min(420px, 100%); padding: 0 24px 0 clamp(24px, 6vw, 88px); box-sizing: content-box;
-  display: flex; flex-direction: column; justify-content: center; gap: 20px; overflow-y: auto; scrollbar-width: none;
+  display: flex; flex-direction: column; justify-content: safe center; gap: 20px; overflow-y: auto; scrollbar-width: none;
 }
 .side::before { content: ""; position: fixed; inset: 3px auto 0 0; width: 62vw; z-index: -1; pointer-events: none; background: linear-gradient(90deg, var(--bg) 20%, transparent); }
 .side h1 { display: flex; align-items: center; gap: 14px; font-size: clamp(2.6rem, 5vw, 3.6rem); font-weight: var(--display-weight); font-stretch: var(--display-width); line-height: 1; }
@@ -86,12 +86,41 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 .colours input::-webkit-color-swatch { border: 0; border-radius: 3px; }
 .colours input::-moz-color-swatch { border: 0; margin: 8px; border-radius: 3px; }
 
+/* --- with friends --- */
+.friends[hidden], .friends > [hidden] { display: none; }
+.friends { display: grid; gap: 16px; }
+.friends p { margin: 0; font-size: 0.95rem; }
+.room .room-name { font-size: 2.2rem; font-weight: var(--display-weight); font-stretch: var(--display-width); line-height: 1; letter-spacing: 0.06em; user-select: text; -webkit-user-select: text; }
+.room { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+[data-panel] #friends { align-content: center; }
+[data-online] #paused .pair:has(#leave) { grid-template-columns: 1fr; }
+/* came by a link: joining is what they want */
+.friends.invited { display: flex; flex-direction: column; }
+.invited #join { order: 1; }
+.invited > gb-button#room-open, .invited > p { order: 2; }
+#join { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+#room-code { text-transform: uppercase; }
+.people { list-style: none; margin: 0; padding: 0; display: grid; max-height: 38vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--key) transparent; }
+.people li { display: flex; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.people span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--title-weight); }
+.people .you span { color: var(--green); }
+.people output { color: var(--soft); font-variant-numeric: tabular-nums; }
+.people button, #log-out { padding: 0; border: 0; background: none; color: var(--soft); font: inherit; font-size: 0.9rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.people button:hover, #log-out:hover { color: var(--fg); }
+#logged b { color: var(--fg); }
+#names { position: absolute; inset: 0; overflow: hidden; }
+#names span { position: absolute; left: 0; top: 0; font-size: 0.85rem; font-weight: var(--title-weight); font-stretch: var(--title-width); white-space: nowrap; text-shadow: 0 1px 3px var(--bg), 0 0 6px var(--bg); will-change: transform; }
+#names [hidden] { display: none; }
+/* a game with others goes on: no replay, no skipping */
+[data-online] :is(.alone, #open-replay, #again, #skip, #out kbd), body:not([data-online]) .online, body:not([data-hosting]) .hosts, [data-hosting] .visits { display: none !important; }
+
 /* --- while playing --- */
 #hud { position: fixed; inset: 3px 0 0; pointer-events: none; }
 #alive, #ball-speed, #message { position: absolute; left: 50%; translate: -50%; }
 #alive { top: 18px; display: flex; gap: 5px; }
 #alive i { width: 16px; height: 16px; border-radius: var(--r-chip); background: var(--soft); transition: background var(--move-duration), scale var(--move-duration) var(--move-ease); }
-#alive i:first-child { background: var(--green); }
+#alive i[hidden] { display: none; }
+#alive i.you { background: var(--green); }
 #alive i.out { background: var(--key); scale: 0.6; }
 #alive i.target { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--down); }
 #score { position: absolute; left: 28px; bottom: 28px; font-size: 1.05rem; font-weight: var(--title-weight); font-stretch: var(--title-width); color: var(--soft); text-shadow: 0 1px 3px var(--bg); }
@@ -217,6 +246,8 @@ body:not([data-edit]) :is(#hud, #touch) .gone { display: none; }
 }
 @media (max-height: 760px) and (min-width: 761px) {
   .side { gap: 12px; }
+  .keys { gap: 4px; }
+  #menu > p:first-of-type { margin-bottom: 0; }
   .go { margin-bottom: 4px; }
   .pick output { font-size: 1.8rem; }
 }

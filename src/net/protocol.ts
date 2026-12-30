@@ -82,7 +82,7 @@ export interface World {
 }
 export interface Seen { /** Ticks until they see something and the host has their answer. */ lag: number; alive: boolean; gone: boolean; grounded: boolean; crouching: boolean; dashing: boolean; down: boolean; at: Vec; facing: Vec }
 /** For one guest: how they were right after their input number `after`. */
-export interface Own { after: number; at: Vec; velocity: Vec; deflectWait: number; dashWait: number; /** Only when they asked. */ state: ArrayLike<number> | null }
+export interface Own { after: number; at: Vec; velocity: Vec; deflectWait: number; dashWait: number; /** Held in place. */ held: boolean; /** Only when they asked. */ state: ArrayLike<number> | null }
 export interface Noted { tick: number; kind: GameEvent["kind"]; at: Vec; player: number; /** Whoever sent the ball. For a bounce: who it was after. */ by: number }
 export interface Snapshot { tick: number; own: Own; events: Noted[]; world: World }
 
@@ -136,6 +136,7 @@ export function writeSnapshot(tick: number, own: Own, events: readonly Noted[], 
   w.vec(own.velocity);
   w.u16(clamp(own.deflectWait, 0, 65535));
   w.u16(clamp(own.dashWait, 0, 65535));
+  w.u8(bits(own.held));
   w.u8(own.state?.length ?? 0);
   for (let i = 0; i < (own.state?.length ?? 0); i++) w.f32(own.state![i]);
   const late = events.slice(-MOST_EVENTS);
@@ -153,8 +154,8 @@ export function writeSnapshot(tick: number, own: Own, events: readonly Noted[], 
 export function readSnapshot(bytes: Uint8Array): Snapshot | null {
   const r = new Reader(bytes);
   if (r.u8() !== SNAPSHOT) return null;
-  const tick = r.u32(), after = r.u32(), at = r.vec(), velocity = r.vec(), deflectWait = r.u16(), dashWait = r.u16(), long = r.u8();
+  const tick = r.u32(), after = r.u32(), at = r.vec(), velocity = r.vec(), deflectWait = r.u16(), dashWait = r.u16(), held = !!r.u8(), long = r.u8();
   const state = long ? Float32Array.from({ length: long }, () => r.f32()) : null;
   const events = Array.from({ length: Math.min(MOST_EVENTS, r.u8()) }, (): Noted => ({ kind: KINDS[r.u8()] ?? "skim", tick: tick - r.u8(), player: r.u8(), by: r.u8(), at: r.near() }));
-  return { tick, own: { after, at, velocity, deflectWait, dashWait, state }, events, world: readWorld(r) };
+  return { tick, own: { after, at, velocity, deflectWait, dashWait, held, state }, events, world: readWorld(r) };
 }

@@ -16,6 +16,8 @@ import { setState } from "./state.ts";
 const PAST = 256;
 /** Off by less than this is a rounding error, in metres. */
 const CLOSE = 0.02, BALL_CLOSE = 0.1;
+/** Someone this near may push you: they are a bit further on than you see, so then it may be off by more, unless the ball is after you. */
+const BUMP = 1.7, BUMPED = 0.5;
 /** Where you are fades to where you should be. More than this is a teleport. */
 const LEFT = 0.85, TELEPORT = 3;
 /** Ticks behind the newest snapshot: at least this, and at most. */
@@ -57,7 +59,7 @@ interface Past { n: number; input: Input; at: Vec; velocity: Vec; deflectWait: n
 
 export class Guest implements Match {
   readonly players: (Actor & { gone: boolean })[];
-  readonly you: Fighting & { gone: boolean };
+  readonly you: Fighting;
   target: Actor | null = null;
   ball: { at: Vec } | null = null;
   speed = 0;
@@ -69,7 +71,7 @@ export class Guest implements Match {
   ready = false;
   /** Ticks since the host was heard. */
   silent = 0;
-  /** Corrections so far, for the tests. */
+  /** Times something went differently than shown, for the tests. */
   fixes = 0;
 
   private mirror: Mirror;
@@ -140,13 +142,15 @@ export class Guest implements Match {
     const { you, me, mirror } = this, seen = world.players[you.id], past = this.past.find((p) => p.n === own.after);
     this.past = this.past.filter((p) => p.n >= own.after);
     mirror.counting = world.counting;
+    me.held = own.held ? own.at : null;
     if (own.state) {
       if (you.alive !== seen.alive) me.alive = you.alive = seen.alive;
       return this.correct(own.after, own.state);
     }
     if (you.alive !== seen.alive || !past) return void (this.lost = true);
     const after = world.target === you.id && !!world.ball;
-    this.lost ||= dist(past.at, own.at) > CLOSE || dist(past.velocity, own.velocity) > 0.5 || Math.abs(past.deflectWait - own.deflectWait) > 1 || Math.abs(past.dashWait - own.dashWait) > 1;
+    const bumps = !past.ball && world.players.some((p, id) => id !== you.id && p.alive && dist(p.at, own.at) < BUMP);
+    this.lost ||= dist(past.at, own.at) > (bumps ? BUMPED : CLOSE) || (!bumps && dist(past.velocity, own.velocity) > 0.5) || Math.abs(past.deflectWait - own.deflectWait) > 1 || Math.abs(past.dashWait - own.dashWait) > 1;
     // the ball after you: it has to be on the same flight, at the same place
     if (after && past.flight === world.flight) this.lost ||= !!past.ball && dist(past.ball, world.ball!.at) > BALL_CLOSE;
     else if (after && past.flight > world.flight) this.lost = true;
@@ -156,7 +160,7 @@ export class Guest implements Match {
   private correct(after: number, state: ArrayLike<number>) {
     const { me, mirror, you } = this, { world } = this.newest!, was = add(me.body.at, this.off), ball = mirror.ball && [...mirror.ball.at] as Vec;
     if (!setState(me, state)) return;
-    this.fixes++;
+    if (this.lost && this.ready) this.fixes++;
     this.lost = false;
     if (world.target === you.id && world.ball && world.flight <= this.mine) {
       mirror.chase(copyOf(world.ball), world.flight);
@@ -301,7 +305,7 @@ export class Guest implements Match {
         this.speed = world.speed;
         const part = next ? (this.clock - tick) / (this.snapshots[1].tick - tick) : 0;
         const flown = next?.flight === world.flight && next.ball ? world.flown + (next.flown - world.flown) * clamp(part, 0, 1) : world.flown;
-        shown.know(world.ball, world.flight, world.flown, flown, this.eyeOf(there), there ? world.players[there.id].lag : 0);
+        shown.know(world.ball, world.flight, world.flown, flown, there ? world.players[there.id].lag : 0);
       }
       shown.step(shown.flight >= 0 && this.target ? this.eyeOf(this.target) : null);
       this.events.push(...shown.touched);
@@ -310,8 +314,6 @@ export class Guest implements Match {
     // where a ball that got you waits for the host's word, it stays at you
     if (mirror.hit && mirror.ball) mirror.ball.at = add(mirror.ball.at, sub(me.body.eye, me.eyeFrom));
   }
-  private eyeOf(p: Actor | null): Vec {
-    return p ? this.mirror.players[p.id].body.eye : [0, 0, 0];
-  }
+  private eyeOf = (p: Actor) => this.mirror.players[p.id].body.eye;
 }
 

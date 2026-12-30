@@ -1,4 +1,5 @@
 name = "genjiball-web"
+main = "worker/index.ts"
 compatibility_date = "2026-12-30"
 # The Genji Ball Cloudflare account (the genjiball.us zone). Pinned so a deploy never goes to whatever
 # other account wrangler is logged into.
@@ -7,6 +8,25 @@ routes = [{ pattern = "game.genjiball.us", custom_domain = true }]
 workers_dev = false
 preview_urls = false
 
-# Only files, no Worker code. `npm run build` makes them.
+# `npm run build` makes the files. Only /api/ runs any code, everything else costs nothing.
 [assets]
 directory = "dist"
+run_worker_first = ["/api/*"]
+
+# The rooms for playing with friends. With SQLite: the only kind the free plan has.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "4143"
+simple = { limit = 40, period = 60 }
+
+# The team's Discord app. The secrets DISCORD_CLIENT_SECRET and SESSION_SECRET are set with `wrangler secret bulk`.
+[vars]
+DISCORD_CLIENT_ID = "1556986418239115295"

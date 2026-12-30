@@ -1,6 +1,6 @@
 // What's on screen while you play.
 import { Vector3, type PerspectiveCamera } from "three";
-import type { Game } from "../sim/game.ts";
+import type { Match } from "../net/match.ts";
 import { SETTINGS, type Choice } from "../sim/rules.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -22,17 +22,17 @@ export class Hud {
   private hide = 0;
   private texts = new Map<Element, string>();
 
-  open(game: Game) {
+  open(game: Match) {
     this.dots = game.players.map(() => document.createElement("i"));
     this.alive.replaceChildren(...this.dots);
     this.message.classList.remove("on");
-    const { kind } = game.power;
+    const { kind } = game.you.power;
     $("power").hidden = kind === "none";
     $("power").querySelector("b")!.textContent = POWERS[kind];
   }
   /** Something of everything, to see where it goes. */
   sample(rate: boolean) {
-    this.alive.replaceChildren(...["", "target", "", "out"].map((className) => Object.assign(document.createElement("i"), { className })));
+    this.alive.replaceChildren(...["you", "target", "", "out"].map((className) => Object.assign(document.createElement("i"), { className })));
     this.hud.classList.remove("watching");
     this.speed.classList.remove("yours");
     this.text(this.speed, "128");
@@ -53,15 +53,17 @@ export class Hud {
     element.textContent = text;
   }
 
-  update(game: Game, camera: PerspectiveCamera, ball: Vector3 | null) {
+  update(game: Match, camera: PerspectiveCamera, ball: Vector3 | null) {
     const { you, players, target } = game;
-    let living = 0;
+    let living = 0, here = 0;
     for (let i = 0; i < players.length; i++) {
-      const p = players[i], dot = this.dots[i], state = !p.alive ? "out" : p === target && game.ball ? "target" : "";
+      const p = players[i], dot = this.dots[i], state = `${p === you ? "you " : ""}${!p.alive ? "out" : p === target && game.ball ? "target" : ""}`;
+      if (dot.hidden !== p.gone) dot.hidden = p.gone;
+      if (!p.gone) here++;
       if (p.alive) living++;
       if (dot.className !== state) dot.className = state;
     }
-    const label = `${living} of ${players.length} still in`;
+    const label = `${living} of ${here} still in`;
     if (this.alive.getAttribute("aria-label") !== label) this.alive.setAttribute("aria-label", label);
     this.text($("score"), game.rounds ? `Won ${you.wins} of ${game.rounds} ${game.rounds === 1 ? "round" : "rounds"}` : "");
     this.hud.classList.toggle("watching", !you.alive);
@@ -71,7 +73,7 @@ export class Hud {
     const can = you.abilities;
     this.ability($("deflect"), can.deflecting, can.deflectWait, can.down ? can.times.down : can.times.lock);
     this.ability($("dash"), you.body.dashing, can.dashWait, can.times.dash);
-    this.ability($("power"), false, game.power.wait, game.power.full);
+    this.ability($("power"), false, you.power.wait, you.power.full);
     this.point(camera, target === you && you.alive ? ball : null);
   }
   /** Counts frames, and shows how many there were every half second. */

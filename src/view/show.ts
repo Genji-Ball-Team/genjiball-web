@@ -70,15 +70,17 @@ export class Show {
   }
   open(game: Played) {
     this.close();
-    for (const p of game.players) {
-      const fighter = new Fighter(p === game.you), at = v3(p.body.at);
-      this.scene.add(fighter.group);
-      fighter.group.visible = p.alive; // out before we came: nothing to see
-      this.shown.set(p, {
-        fighter, from: at.clone(), to: at, swing: -1, ripple: 0,
-        motion: { at: at.clone(), velocity: new Vector3(), facing: new Vector3(), grounded: false, crouching: false, dashing: false, down: false, deflect: -1, chased: false },
-      });
-    }
+    // out before we came: nothing to see until they are back
+    for (const p of game.players) if (p.alive || p === game.you) this.enter(p, p === game.you);
+  }
+  private enter(p: Actor, you: boolean) {
+    const fighter = new Fighter(you), at = v3(p.body.at);
+    this.scene.add(fighter.group);
+    fighter.group.visible = p.alive;
+    this.shown.set(p, {
+      fighter, from: at.clone(), to: at, swing: -1, ripple: 0,
+      motion: { at: at.clone(), velocity: new Vector3(), facing: new Vector3(), grounded: false, crouching: false, dashing: false, down: false, deflect: -1, chased: false },
+    });
   }
   close() {
     for (const { fighter } of this.shown.values()) {
@@ -95,6 +97,7 @@ export class Show {
 
   /** Right after a tick. `ear` is where sounds are heard. */
   ticked(game: Played, ear: Vector3) {
+    for (const p of game.players) if (p.alive && !this.shown.has(p)) this.enter(p, false);
     for (const [p, s] of this.shown) {
       s.from.copy(s.to);
       s.to.fromArray(p.body.at);
@@ -112,6 +115,7 @@ export class Show {
   }
 
   private play(e: GameEvent<Actor>, game: Played, ear: Vector3) {
+    if ("player" in e && !this.shown.has(e.player)) return;
     const at = "at" in e ? v3(e.at) : new Vector3(), near = Math.min(1, 1.4 / (1 + ear.distanceTo(at) / 14));
     if (e.kind === "deflect") {
       const yours = e.player === game.you, tint = colour(yours ? "green" : "fg", 1.6);
@@ -144,6 +148,9 @@ export class Show {
     } else if (e.kind === "sleep") {
       this.effects.ring(at.setY(at.y + 0.9), colour("soft"), 2, 0.7);
       this.sound.lost();
+    } else if (e.kind === "left") {
+      const { fighter } = this.shown.get(e.player)!;
+      if (!e.player.alive) fighter.group.visible = false;
     } else if (e.kind === "out") {
       const s = this.shown.get(e.player)!, middle = s.to.clone().setY(s.to.y + 0.8), tint = colour("down", 1.7);
       const push = middle.clone().sub(e.by ? v3(e.by.body.at) : at).setY(0).normalize().multiplyScalar(4);

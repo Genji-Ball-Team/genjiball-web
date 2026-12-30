@@ -120,9 +120,9 @@ export class Host implements Match {
     this.tell();
   }
   private show() {
-    const { game, shown } = this, eye = game.target?.body.eye ?? null;
-    shown.know(game.ball, game.flight, game.flown, game.flown, eye ?? [0, 0, 0], game.target ? this.lag(game.target) : 0);
-    shown.step(eye);
+    const { game, shown } = this;
+    shown.know(game.ball, game.flight, game.flown, game.flown, game.target ? this.lag(game.target) : 0);
+    shown.step(game.target?.body.eye ?? null);
     this.ball = shown.at && { at: shown.at };
     this.events = game.events.filter((e) => (e.kind !== "bounce" && e.kind !== "skim") || shown.isNew(e));
     this.events.push(...shown.touched);
@@ -151,7 +151,7 @@ export class Host implements Match {
     });
     for (const { player, after, got, lost, changed, send } of guests.values()) {
       const { body, abilities } = player;
-      const own = { after, at: body.at, velocity: body.velocity, deflectWait: abilities.deflectWait, dashWait: abilities.dashWait, state: lost || got < changed ? stateOf(player) : null };
+      const own = { after, at: body.at, velocity: body.velocity, deflectWait: abilities.deflectWait, dashWait: abilities.dashWait, held: !!player.held, state: lost || got < changed ? stateOf(player) : null };
       send(writeSnapshot(tick, own, this.noted.filter((e) => e.tick > got), world));
     }
   }
