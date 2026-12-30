@@ -27,6 +27,10 @@ const part = (t: number, from: number, to: number) => MathUtils.clamp((t - from)
 const turned = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const UP = new Vector3(0, 1, 0), AHEAD = new Vector3(0, 0, 1);
 const euler = new Euler(), spare = new Quaternion(), basis = new Matrix4();
+const runLocal = new Vector3(), homeLocal = new Vector3(), hinge = new Vector3();
+const right = new Vector3(), left = new Vector3(), along = new Vector3(), hold = new Vector3();
+const turn = new Quaternion(), leftTurn = new Quaternion();
+const idle = colour("edge", 0.5), flash = colour("fg", 1.9), danger = colour("down"), pulse = danger.clone();
 const [ax, ay, az, reach, bendTo] = Array.from({ length: 5 }, () => new Vector3());
 /** Turned by `yaw` first, then leaned ahead and to the side as seen from the hips. */
 const leaned = (q: Quaternion, ahead: number, yaw: number, sideways: number) =>
@@ -85,6 +89,7 @@ interface Foot { at: Vector3; from: Vector3; world: Vector3; held: boolean; step
 
 export class Fighter {
   private model: Model;
+  private sides;
   private arc: ReturnType<typeof swingArc>;
   private pose = { ...READY };
   private weight = { run: 0, crouch: 0, air: 0, dash: 0, float: 0, down: 0 };
@@ -108,6 +113,11 @@ export class Fighter {
 
   constructor(you: boolean) {
     this.model = new Model(you);
+    const { bones } = this.model;
+    this.sides = SIDES.map(({ name, side, hip, shoulder }) => ({
+      side, hip, shoulder, foot: bones[`foot${name}`], thigh: bones[`thigh${name}`], shin: bones[`shin${name}`],
+      upper: bones[`arm${name}`], fore: bones[`fore${name}`], hand: bones[`hand${name}`], cap: bones[`shoulder${name}`],
+    }));
     this.arc = swingArc(colour(you ? "green" : "fg"));
     this.group.add(this.arc);
   }
@@ -136,16 +146,16 @@ export class Fighter {
     group.rotation.y = this.yaw;
 
     // how it moves, as it feels it: x left, z ahead
-    const run = new Vector3(m.velocity.x, 0, m.velocity.z).applyAxisAngle(UP, -this.yaw), speed = run.length();
+    const run = runLocal.set(m.velocity.x, 0, m.velocity.z).applyAxisAngle(UP, -this.yaw), speed = run.length();
     const floating = m.at.y < -0.03 && m.at.y > -1.3 && Math.max(Math.abs(m.at.x), Math.abs(m.at.z)) > ISLAND - 0.6;
     const standing = m.grounded && !floating, w = this.weight;
-    const to = (key: keyof typeof w, on: boolean | number, rate: number) => (w[key] += (Number(on) - w[key]) * (jumped ? 1 : ease(rate, dt)));
-    to("run", standing && !m.dashing ? Math.min(1, speed / 8) : 0, 11);
-    to("crouch", m.crouching, 15);
-    to("air", !m.grounded && !m.dashing, 13);
-    to("dash", m.dashing, 30);
-    to("float", floating && !m.dashing, 9);
-    to("down", m.down, 13);
+    const to = (from: number, on: boolean | number, rate: number) => from + (Number(on) - from) * (jumped ? 1 : ease(rate, dt));
+    w.run = to(w.run, standing && !m.dashing ? Math.min(1, speed / 8) : 0, 11);
+    w.crouch = to(w.crouch, m.crouching, 15);
+    w.air = to(w.air, !m.grounded && !m.dashing, 13);
+    w.dash = to(w.dash, m.dashing, 30);
+    w.float = to(w.float, floating && !m.dashing, 9);
+    w.down = to(w.down, m.down, 13);
     const p = Object.assign(this.pose, READY);
     mix(p, RUN, w.run);
     mix(p, CROUCH, w.crouch * (1 - w.run * 0.5));
@@ -183,8 +193,8 @@ export class Fighter {
     this.placeArms(p, s, cutting, beat, dt, jumped);
     this.placeCloth(m, hips, speed, jumped, dt);
 
-    const [light, bright] = m.chased ? ["down", 2.1 + Math.sin(time * 16) * 0.5] as const : m.deflect >= 0 ? ["fg", 1.9] as const : ["edge", 0.5] as const;
-    this.model.glow.value.lerp(colour(light, bright), ease(20, dt));
+    const light = m.chased ? pulse.copy(danger).multiplyScalar(2.1 + Math.sin(time * 16) * 0.5) : m.deflect >= 0 ? flash : idle;
+    this.model.glow.value.lerp(light, ease(20, dt));
   }
 
   /** Puts a bone where it belongs on the one it hangs from. */
@@ -204,8 +214,9 @@ export class Fighter {
     const { bones } = this.model, { weight: w } = this, walking = standing && !m.dashing && !m.down && speed > 0.7;
     const down = Math.min(0.6, 0.6 / (speed * cycle + 0.01)), quick = jumped ? 1 : ease(m.dashing ? 30 : 17, dt);
     const hips = this.pose.hips * (1 - w.run) + this.hipTurn, wide = w.crouch * 0.05;
-    SIDES.forEach(({ name, side, hip }, i) => {
-      const foot = this.feet[i], home = new Vector3(side * (0.105 + wide), 0, side * (0.15 + wide)), yaw = i ? hips - 0.25 : hips * 0.3;
+    for (let i = 0; i < SIDES.length; i++) {
+      const { side, hip, foot: bone, thigh, shin } = this.sides[i];
+      const foot = this.feet[i], home = homeLocal.set(side * (0.105 + wide), 0, side * (0.15 + wide)), yaw = i ? hips - 0.25 : hips * 0.3;
       home.lerp(ax.set(side * 0.07, 0, 0), w.run);
       let pitch = 0, aim = yaw;
       if (walking) {
@@ -275,7 +286,6 @@ export class Fighter {
       foot.pitch += (pitch - foot.pitch) * (jumped ? 1 : ease(26, dt));
       foot.yaw += turned(foot.yaw, aim) * (jumped ? 1 : ease(18, dt));
 
-      const bone = bones[`foot${name}`], thigh = bones[`thigh${name}`], shin = bones[`shin${name}`];
       bone.quaternion.setFromAxisAngle(UP, foot.yaw).multiply(spare.setFromAxisAngle(ax.set(1, 0, 0), foot.pitch));
       // the toes stay on the ground when the heel comes up
       const heel = foot.held || m.down ? Math.sin(foot.pitch) * 0.13 : 0;
@@ -283,7 +293,7 @@ export class Fighter {
       thigh.position.copy(hip).applyQuaternion(bones.pelvis.quaternion).add(bones.pelvis.position);
       bendTo.set(side * 0.22, 0.12, 1).applyAxisAngle(UP, foot.yaw * 0.6 + hips * 0.4);
       this.limb(thigh.position, bone.position, THIGH, SHIN, bendTo, 1, thigh.quaternion, shin.position, shin.quaternion);
-    });
+    }
   }
   /** Where a foot on the ground is now, never further away than the leg is long. */
   private stay(foot: Foot, m: Motion) {
@@ -295,13 +305,14 @@ export class Fighter {
   private placeArms(p: Pose, s: number, cutting: number, beat: number, dt: number, jumped: boolean) {
     const { bones } = this.model, { chest, sheath: scabbard, sword } = bones, { run } = this.weight, near = this.headless;
     // the sword hand first, then the blade, then the other hand
-    const right = new Vector3(p.rx, p.ry, p.rz - Math.sin(beat) * 0.03 * run), along = new Vector3(p.bx, p.by, p.bz).normalize();
+    right.set(p.rx, p.ry, p.rz - Math.sin(beat) * 0.03 * run);
+    along.set(p.bx, p.by, p.bz).normalize();
     if (near) {
       right.set(-0.15, 0.33 + Math.sin(beat * 2) * 0.006 * run, 0.42);
       along.set(0.09, 0.1, 0.99).normalize().applyQuaternion(chest.quaternion);
     }
     right.applyQuaternion(chest.quaternion).add(chest.position);
-    const turn = new Quaternion(), hold = new Vector3().copy(right).sub(bones.armR.position);
+    hold.subVectors(right, bones.armR.position);
     const angle = s < 0 ? 0 : swingAngle(s);
     if (cutting) {
       // the hand leads and the blade follows; in first person it all turns with the view
@@ -324,8 +335,8 @@ export class Fighter {
     sword.quaternion.copy(this.blade);
     sword.position.copy(PALM).applyQuaternion(this.blade).add(bones.handR.position);
 
-    const left = new Vector3(p.lx, p.ly, p.lz + Math.sin(beat) * 0.2 * run).applyQuaternion(chest.quaternion).add(chest.position);
-    const leftTurn = new Quaternion().copy(chest.quaternion).multiply(spare.setFromAxisAngle(ax.set(1, 0, 0), -0.7));
+    left.set(p.lx, p.ly, p.lz + Math.sin(beat) * 0.2 * run).applyQuaternion(chest.quaternion).add(chest.position);
+    leftTurn.copy(chest.quaternion).multiply(spare.setFromAxisAngle(ax.set(1, 0, 0), -0.7));
     const grip = near ? 1 - cutting : p.grip * (1 - cutting), sheath = near ? 0 : p.sheath * (1 - cutting);
     if (cutting) left.lerp(ax.set(0.3, near ? -0.3 : -0.02, -0.2).applyQuaternion(chest.quaternion).add(chest.position), cutting);
     if (sheath) {
@@ -342,8 +353,7 @@ export class Fighter {
   }
   /** Reaches with an arm so that the palm is at `palm`. */
   private arm(i: number, palm: Vector3, turn: Quaternion) {
-    const { bones } = this.model, { name, side, shoulder } = SIDES[i];
-    const upper = bones[`arm${name}`], fore = bones[`fore${name}`], hand = bones[`hand${name}`], cap = bones[`shoulder${name}`];
+    const { bones } = this.model, { side, shoulder, upper, fore, hand, cap } = this.sides[i];
     upper.position.copy(shoulder).applyQuaternion(bones.chest.quaternion).add(bones.chest.position);
     hand.position.copy(PALM).applyQuaternion(turn).negate().add(palm);
     bendTo.set(side * 0.55, -0.5, -1).applyQuaternion(bones.chest.quaternion);
@@ -352,7 +362,7 @@ export class Fighter {
     // the forearm takes half of the wrist's twist
     ax.set(1, 0, 0).applyQuaternion(turn);
     ay.set(0, 1, 0).applyQuaternion(fore.quaternion);
-    if (ax.addScaledVector(ay, -ax.dot(ay)).lengthSq() > 0.05) fore.quaternion.slerp(facingAlong(new Quaternion(), ax.clone(), ay.clone()), 0.5);
+    if (ax.addScaledVector(ay, -ax.dot(ay)).lengthSq() > 0.05) fore.quaternion.slerp(facingAlong(spare, ax, ay), 0.5);
     cap.position.copy(upper.position);
     cap.quaternion.copy(bones.chest.quaternion).slerp(upper.quaternion, 0.45);
   }
@@ -364,7 +374,7 @@ export class Fighter {
     end.copy(root).addScaledVector(reach, far);
     const out = pole.addScaledVector(reach, -pole.dot(reach)).normalize(), along = (a * a - b * b + far * far) / (2 * far);
     joint.copy(root).addScaledVector(reach, along).addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along)));
-    const hinge = new Vector3().crossVectors(out, reach).multiplyScalar(way);
+    hinge.crossVectors(out, reach).multiplyScalar(way);
     facingAlong(first, hinge, ay.copy(root).sub(joint).normalize());
     facingAlong(second, hinge, ay.copy(joint).sub(end).normalize());
   }

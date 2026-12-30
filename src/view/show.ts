@@ -97,7 +97,7 @@ export class Show {
   ticked(game: Played, ear: Vector3) {
     for (const [p, s] of this.shown) {
       s.from.copy(s.to);
-      s.to.set(...p.body.at);
+      s.to.fromArray(p.body.at);
       if (s.from.distanceTo(s.to) > TELEPORT) s.from.copy(s.to);
     }
     const was = this.ballTo;
@@ -169,8 +169,8 @@ export class Show {
         s.fighter.group.visible = true;
         m.at.lerpVectors(s.from, s.to, part);
       }
-      m.velocity.set(...p.body.velocity);
-      m.facing.set(...(p === you && facing && p.alive ? facing : p.body.facing));
+      m.velocity.fromArray(p.body.velocity);
+      m.facing.fromArray(p === you && facing && p.alive ? facing : p.body.facing);
       m.grounded = p.body.grounded || (p.body.at[1] < 0 && p.body.at[1] > -1);
       m.crouching = p.body.crouching;
       m.dashing = p.body.dashing;

@@ -42,8 +42,25 @@ export const DOWN: Pose = {
   y: 0.4, z: -0.08, lean: 0.28, hips: -0.1, bend: 0.42, chest: -0.05, look: 0.5,
   rx: -0.06, ry: 0.23, rz: 0.36, lx: 0.03, ly: 0.3, lz: 0.34, bx: 0.02, by: -1, bz: 0.1, sheath: 0, grip: 1,
 };
-const KEYS = Object.keys(READY) as (keyof Pose)[];
-/** Moves a pose part of the way to another one. */
-export const mix = (into: Pose, to: Pose, part: number) => {
-  if (part > 0.001) for (const k of KEYS) into[k] += (to[k] - into[k]) * part;
-};
+// Named fields let the browser mix numbers without boxing each one.
+export function mix(p: Pose, to: Pose, t: number) {
+  if (t <= 0.001) return;
+  p.y += (to.y - p.y) * t;
+  p.z += (to.z - p.z) * t;
+  p.lean += (to.lean - p.lean) * t;
+  p.hips += (to.hips - p.hips) * t;
+  p.bend += (to.bend - p.bend) * t;
+  p.chest += (to.chest - p.chest) * t;
+  p.look += (to.look - p.look) * t;
+  p.rx += (to.rx - p.rx) * t;
+  p.ry += (to.ry - p.ry) * t;
+  p.rz += (to.rz - p.rz) * t;
+  p.lx += (to.lx - p.lx) * t;
+  p.ly += (to.ly - p.ly) * t;
+  p.lz += (to.lz - p.lz) * t;
+  p.bx += (to.bx - p.bx) * t;
+  p.by += (to.by - p.by) * t;
+  p.bz += (to.bz - p.bz) * t;
+  p.sheath += (to.sheath - p.sheath) * t;
+  p.grip += (to.grip - p.grip) * t;
+}
