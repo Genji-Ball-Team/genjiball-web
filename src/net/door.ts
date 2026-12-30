@@ -6,6 +6,7 @@ const WHY: Record<number, string> = {
   4002: "This room is full.",
   4003: "The host closed the room.",
   4004: "The host removed you from the room.",
+  4007: "The host lets nobody new in.",
 };
 export const LOST = "No connection to the server. Try again in a moment.";
 export type Notice =
@@ -23,6 +24,7 @@ export class Door {
   private tries = 0;
   /** Said while the line was down. */
   private waiting: object[] = [];
+  private closed = false;
 
   /** `code`: of the room to join. Without it a new one is opened. */
   constructor(private name: string, private code: string | null, private onNotice: (notice: Notice) => void, private onClose: (why: string) => void) {
@@ -41,6 +43,7 @@ export class Door {
       if (notice.kind === "room") {
         this.room = notice;
         this.tries = 0;
+        if (this.closed) this.send({ closed: true });
         for (const note of this.waiting.splice(0)) this.send(note);
       }
       this.onNotice(notice);
@@ -62,6 +65,11 @@ export class Door {
   }
   note(data: unknown, to?: number) {
     this.send({ to, data });
+  }
+  /** Whether anyone new may come in. */
+  let(open: boolean) {
+    this.closed = !open;
+    if (this.ws.readyState === WebSocket.OPEN) this.send({ closed: !open });
   }
   remove(id: number) {
     this.send({ remove: id });

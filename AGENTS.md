@@ -39,6 +39,10 @@ Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
   you saw is what counts. `test/net.test.ts` plays over a made-up bad network; `tools/rooms.mjs` with real browsers (needs `npm run rooms`).
   Anything new a player carries from tick to tick is sent by itself (`net/state.ts` walks the fields), but keep every field there from the start.
 - **What a guest sends may be anything.** The host only takes inputs from it. Names are text, never HTML.
+  A guest who falls behind for long is played without inputs (`credit` in `net/host.ts`), or they could slow the ball down. Removing someone closes
+  the room to new people, since they still have the code.
+- **The free plan is for the whole Cloudflare account**, genjiball.us and the bot too. A room must never stay awake: no `accept()`, timers or
+  `fetch` in `worker/room.ts`, and everyone may send only so many notes.
 - **Login with Discord** (`worker/login.ts`) only gives you your name for now. It is off until the secrets `DISCORD_CLIENT_SECRET` and
   `SESSION_SECRET` are set. People are known by their Discord user id, as on the cards site, so accounts can be linked later. Don't show
   anything about that yet.

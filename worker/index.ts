@@ -1,7 +1,7 @@
 // What the game needs a server for: finding each other. The game itself goes straight from browser to browser (src/net), so this only
 // introduces them (room.ts), and knows who you are if you logged in with Discord (login.ts). The page's files don't come through here.
 import { login, logout, callback, whoIs, type LoginEnv } from "./login.ts";
-import type { Room } from "./room.ts";
+import { REFUSED, type Room } from "./room.ts";
 export { Room } from "./room.ts";
 
 export interface Env extends LoginEnv {
@@ -14,13 +14,19 @@ const LETTERS = "BCDFGHJKLMNPQRSTVWXZ", CODE = 5;
 const NAME = 20;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+/** One home has a whole /64 of IPv6 addresses. */
+const addressOf = (ip: string) => {
+  if (!ip.includes(":")) return ip;
+  const [start, end] = ip.split("::"), first = start.split(":").filter(Boolean), last = end?.split(":").filter(Boolean) ?? [];
+  return [...first, ...Array(Math.max(0, 8 - first.length - last.length)).fill("0"), ...last].slice(0, 4).map((part) => parseInt(part, 16).toString(16)).join(":");
+};
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(CODE)), (n) => LETTERS[n % LETTERS.length]).join("");
 const tidy = (name: string) => [...name.normalize("NFC").replace(/[\p{C}\p{Z}\s]+/gu, " ").trim()].slice(0, NAME).join("") || "Player";
 
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url), { pathname } = url;
-    const { success } = await env.LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "" });
+    const { success } = await env.LIMIT.limit({ key: addressOf(request.headers.get("CF-Connecting-IP") ?? "") });
     if (!success) return json({ error: "too_many" }, 429);
     // only this page may do something for you
     const ours = request.headers.get("Origin") === url.origin;
@@ -41,7 +47,8 @@ export default {
     };
     if (code) {
       const key = url.searchParams.get("key");
-      return enter(code, key ? { key } : {});
+      const response = await enter(code, key ? { key } : {}), why = Number(response.headers.get(REFUSED));
+      return why ? refuse(why) : response;
     }
     for (let i = 0; i < 5; i++) {
       const made = await enter(newCode(), { make: "1" });
@@ -50,3 +57,11 @@ export default {
     return json({ error: "busy" }, 503);
   },
 } satisfies ExportedHandler<Env>;
+
+/** A browser can't read why an upgrade failed, but it can read why a socket was closed. Done here and not in the room, which would stay awake for it. */
+function refuse(why: number) {
+  const { 0: theirs, 1: ours } = new WebSocketPair();
+  ours.accept();
+  ours.close(why);
+  return new Response(null, { status: 101, webSocket: theirs });
+}

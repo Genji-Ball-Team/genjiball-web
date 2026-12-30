@@ -57,6 +57,9 @@ class Mirror extends Game {
 interface Face extends Actor { gone: boolean; abilities: { down: boolean; times: Abilities["times"] }; body: { at: Vec; velocity: Vec; facing: Vec; grounded: boolean; crouching: boolean; dashing: boolean } }
 interface Past { n: number; input: Input; at: Vec; velocity: Vec; deflectWait: number; dashWait: number; flight: number; ball: Vec | null }
 
+/** Snapshots and events kept, about four seconds of them. */
+const MOST = 250;
+
 export class Guest implements Match {
   readonly players: (Actor & { gone: boolean })[];
   readonly you: Fighting;
@@ -122,6 +125,8 @@ export class Guest implements Match {
     this.silent = 0;
     this.newest = s;
     this.snapshots.push(s);
+    // before there's a game to show, only the newest count
+    if (this.snapshots.length > MOST) this.snapshots.shift();
     for (const e of s.events) if (e.tick > this.heard) this.hear(e);
     this.heard = s.tick;
     this.check(s);
@@ -136,6 +141,7 @@ export class Guest implements Match {
     }
     if (e.kind === "deflect" && yours) you.deflects++;
     this.due.push(e);
+    if (this.due.length > MOST) this.due.shift();
   }
   /** Did it go there as it went here? */
   private check({ own, world }: Snapshot) {

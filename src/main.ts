@@ -265,6 +265,7 @@ const friends = new Friends({
   },
   leave: leaveRoom,
   remove: (id) => party instanceof Hosting && party.remove(id),
+  let: (open) => party instanceof Hosting && party.let(open),
   turned: () => {
     arrange();
     asked = 0;

@@ -31,6 +31,8 @@ const OLD = "The host has another version of the game. Reload the page, both of 
 const NOT_DIRECT = "Your browsers couldn't reach each other. Another network on either side usually helps, such as a phone's hotspot, or no VPN.";
 /** Getting into a room takes a few seconds. */
 const PATIENCE = 25_000;
+/** Once connected they say hello at once, or they aren't playing. */
+const HELLO = 5000;
 const nameOf = (name: unknown) => String(name).slice(0, NAME);
 
 export interface Party {
@@ -40,6 +42,8 @@ export interface Party {
   readonly match: Match | null;
   /** Nobody new can join: the server is out of reach. */
   readonly shut: boolean;
+  /** Anyone with the link can come in. */
+  readonly open: boolean;
   leave(): void;
 }
 
@@ -48,6 +52,7 @@ export class Hosting implements Party {
   code = "";
   match: Host | null = null;
   shut = false;
+  open = true;
   private guests = new Map<number, { peer: Peer; name: string; seat: number; ready: boolean }>();
   private door: Door;
 
@@ -77,9 +82,10 @@ export class Hosting implements Party {
   }
 
   private meet(id: number, name: string) {
-    if (this.guests.has(id)) return;
+    if (this.guests.has(id) || this.guests.size >= MAX_PLAYERS - 1) return;
     const peer = new Peer((hint) => this.door.note(hint, id), true), guest = { peer, name, seat: -1, ready: false };
     this.guests.set(id, guest);
+    peer.onOpen = () => setTimeout(() => guest.ready || peer.close(), HELLO);
     peer.onTalk = (message) => {
       const talk = message as Talk;
       if (talk?.kind !== "hello" || guest.ready) return;
@@ -129,9 +135,19 @@ export class Hosting implements Party {
     }
     this.tellPeople();
   }
+  /** Lets new people in, or not. */
+  let(open: boolean) {
+    this.open = open;
+    this.door.let(open);
+    this.on.changed();
+  }
+  /** They have the code, so nobody new gets in until you say so. */
   remove(id: number) {
+    this.let(false);
     this.door.remove(id);
-    this.guests.get(id)?.peer.close();
+    // the server tells them why first
+    const peer = this.guests.get(id)?.peer;
+    setTimeout(() => peer?.close(), 300);
   }
   leave() {
     this.match = null;
@@ -150,6 +166,7 @@ export class Visiting implements Party {
   match: Guest | null = null;
   people: Person[] = [];
   readonly shut = false;
+  readonly open = true;
   private door: Door;
   private peer: Peer | null = null;
   private over = false;

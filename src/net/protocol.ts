@@ -112,12 +112,12 @@ export function writeWorld(w: Writer, { counting, countdown, target, flight, flo
   }
 }
 function readWorld(r: Reader): World {
-  const flags = r.u8(), countdown = r.u16() / 1000, target = r.u8(), flight = r.u32(), flown = r.u16(), speed = r.f32();
+  const flags = r.u8(), countdown = r.u16() / 1000, target = r.u8(), flight = r.u32(), flown = r.u16(), speed = r.real();
   let ball: Ball | null = null, astray = 0;
   if (flags & 2) {
     ball = { at: r.vec(), dir: r.vec(), speed, curve: r.u16(), age: r.f32() };
-    astray = r.f32();
-    if (flags & 4) ball.ghost = { raised: !!r.f32(), was: r.f32(), stalled: r.f32(), wait: r.f32() };
+    astray = r.real();
+    if (flags & 4) ball.ghost = { raised: !!r.f32(), was: r.f32(), stalled: r.real(), wait: r.real() };
   }
   const players = Array.from({ length: r.u8() }, (): Seen => {
     const on = r.u8();
@@ -155,7 +155,7 @@ export function readSnapshot(bytes: Uint8Array): Snapshot | null {
   const r = new Reader(bytes);
   if (r.u8() !== SNAPSHOT) return null;
   const tick = r.u32(), after = r.u32(), at = r.vec(), velocity = r.vec(), deflectWait = r.u16(), dashWait = r.u16(), held = !!r.u8(), long = r.u8();
-  const state = long ? Float32Array.from({ length: long }, () => r.f32()) : null;
+  const state = long ? Float32Array.from({ length: long }, () => r.real()) : null;
   const events = Array.from({ length: Math.min(MOST_EVENTS, r.u8()) }, (): Noted => ({ kind: KINDS[r.u8()] ?? "skim", tick: tick - r.u8(), player: r.u8(), by: r.u8(), at: r.near() }));
   return { tick, own: { after, at, velocity, deflectWait, dashWait, held, state }, events, world: readWorld(r) };
 }

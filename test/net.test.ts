@@ -87,6 +87,40 @@ describe("messages", () => {
     for (const q of host.players) expect([...q.body.at, ...q.body.velocity].every(Number.isFinite)).toBe(true);
     expect(() => readSnapshot(new Uint8Array(0))).toThrow();
   });
+  it("sent slowly don't slow down the ball", () => {
+    // how far a ball after them gets, of what it could
+    const pace = (every: number) => {
+      const host = new Host(1, 60, { seed: 3 }), p = host.join(() => {})!, idle = { left: 0, forward: 0, facing: [0, 0, 1] as Vec, crouch: false, jump: false, hold: false, deflect: false, dash: false, power: false };
+      let n = 0, waited = 0, flown = 0;
+      for (let t = 1; t <= 6000; t++) {
+        if (t % every === 0) host.receive(p.id, writeInputs({ newest: ++n, got: t, lost: false, inputs: [{ ...idle, seen: host.game.flight }] }));
+        const { flight, flown: was } = host.game;
+        host.step(null);
+        if (host.game.target !== p || !host.game.ball || host.game.flight !== flight) continue;
+        waited++;
+        flown += host.game.flown - was;
+      }
+      return flown / waited;
+    };
+    expect(pace(1)).toBeGreaterThan(0.8);
+    // a ball that sets off still waits up to a third of a second for them
+    expect(pace(21)).toBeGreaterThan(0.5);
+  });
+  it("with places that can't be are refused, and a host can't fill a guest's memory", () => {
+    let last: Uint8Array | null = null;
+    const host = new Host(1, 60, { seed: 1 }), p = host.join((bytes) => (last = bytes.slice()))!;
+    const guest = new Guest(p.id, host.players.length, { ...DEFAULTS }, () => {});
+    for (let t = 0; t < 2000; t++) {
+      host.step(null);
+      const bytes: Uint8Array<ArrayBuffer> = last!.slice() as Uint8Array<ArrayBuffer>, broken = bytes.slice();
+      new DataView(broken.buffer).setFloat32(9, t % 2 ? NaN : Infinity);
+      expect(() => readSnapshot(broken)).toThrow();
+      guest.receive(bytes);
+    }
+    const kept = guest as unknown as { snapshots: unknown[]; due: unknown[] };
+    expect(kept.snapshots.length).toBeLessThanOrEqual(250);
+    expect(kept.due.length).toBeLessThanOrEqual(250);
+  });
   it("carry a player's whole state", () => {
     const a = new Game(3, 60, { seed: 4 }), b = new Game(3, 60, { seed: 5 });
     for (let i = 0; i < 500; i++) a.step({ left: 1, forward: 1, facing: [0, 0, 1], crouch: false, jump: i % 50 === 0, hold: false, deflect: i % 90 === 0, dash: i % 200 === 0 });
@@ -146,10 +180,14 @@ it("people walk without being put right", () => {
 });
 
 it.each([["fast", 200, DEFAULTS], ["another motion", 80, { ...DEFAULTS, motion: "astro" }], ["endless", 90, { ...DEFAULTS, endless: true }], ["anti-orbit and pads", 60, { ...DEFAULTS, antiOrbit: true, pads: true }], ["taking the ball", 60, { ...DEFAULTS, ability: "target" }]] as [string, number, Rules][])("%s, with three guests and bots", (_, speed, rules) => {
-  const { host, guests } = play({ line: { delay: 3, jitter: 2, loss: 0.02 }, guests: 3, bots: 5, speed, rules, ticks: 5000 });
+  const heard = [0, 0, 0];
+  const { host, guests } = play({
+    line: { delay: 3, jitter: 2, loss: 0.02 }, guests: 3, bots: 5, speed, rules, ticks: 5000,
+    check: (_h, all) => all.forEach((g, i) => (heard[i] += g.events.filter((e) => e.kind === "deflect").length)),
+  });
   for (const g of guests) {
     expect(g.ready).toBe(true);
-    expect(g.rounds).toBeGreaterThan(0);
+    expect(heard[guests.indexOf(g)]).toBeGreaterThan(10);
     const there = host.players[g.you.id];
     if (g.you.alive && there.alive) expect(dist(g.you.body.at, there.body.at)).toBeLessThan(4);
   }

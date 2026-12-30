@@ -18,6 +18,8 @@ const LONG = 30, MANY = 5;
 const SILENT = 22;
 /** More than this is given up on. */
 const FULL = 30;
+/** This far behind is normal. More is caught up on slowly: a tick in so many. */
+const USUAL = 4, EASE = 32;
 /** Ticks an event is remembered for. */
 const MEMORY = 250;
 /** With this many guests they hear from the host every other tick. */
@@ -37,7 +39,7 @@ interface Remote {
   /** Ticks without a new input, and with too many. */
   silent: number;
   crowded: number;
-  /** How many may be played: one more every tick. Nobody gets faster by sending more. */
+  /** How many may be played: one more every tick. Nobody gets faster by sending more, or slower than FULL ticks by sending less: the ball waits for them. */
   credit: number;
   /** The newest snapshot they have. */
   got: number;
@@ -160,7 +162,7 @@ export class Host implements Match {
 /** What to play of theirs this tick. */
 function take(guest: Remote): (Input | null)[] {
   const { inputs } = guest;
-  guest.credit = Math.min(FULL, guest.credit + 1);
+  guest.credit = Math.min(FULL, guest.credit + (guest.credit > USUAL ? 1 - 1 / EASE : 1));
   if (inputs.size > FULL) {
     // far behind: on from the newest few, and they'll ask how they are
     const keep = Math.max(...inputs.keys()) - SPARE;
@@ -170,15 +172,17 @@ function take(guest: Remote): (Input | null)[] {
   if (!guest.started) {
     if (inputs.size <= SPARE) return [];
     guest.started = true;
+    guest.credit = USUAL;
   }
   if (!inputs.size) {
-    if (++guest.silent < SILENT) return [];
+    if (++guest.silent < SILENT && guest.credit < FULL - 1) return [];
+    guest.credit = Math.max(0, guest.credit - 1);
     return [guest.last && { ...guest.last, left: 0, forward: 0, jump: false, deflect: false, dash: false, power: false, hold: false }];
   }
   guest.silent = 0;
   guest.crowded = inputs.size > SPARE + 1 ? guest.crowded + 1 : 0;
   const most = inputs.size >= MANY || guest.crowded > LONG ? 2 : 1, now: Input[] = [];
-  while (now.length < most && guest.credit > 0) {
+  while (now.length < most && guest.credit >= 1) {
     const next = inputs.get(guest.after + 1);
     if (!next) break;
     inputs.delete(++guest.after);

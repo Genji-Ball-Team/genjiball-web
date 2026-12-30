@@ -7,6 +7,8 @@ const PATIENCE = 20_000;
 const BROKEN = 7000;
 /** With this much still waiting to go out, a tick's message is left out. */
 const FULL = 32_000;
+/** The longest thing that's ever said, and messages a second: a game sends 63. Over that they aren't read, and far over it's no game. */
+const LONG = 8000, MANY = 250, FLOOD = 2500;
 
 /** What two browsers have to tell each other to connect. */
 export type Hint = { sdp: RTCSessionDescriptionInit } | { ice: RTCIceCandidateInit };
@@ -23,13 +25,16 @@ export class Peer {
   private talk = this.pc.createDataChannel("talk", { negotiated: true, id: 1 });
   private early: RTCIceCandidateInit[] = [];
   private closed = false;
+  private second = 0;
+  private count = 0;
   private timer = window.setTimeout(() => this.close(), PATIENCE);
 
   constructor(private hint: (hint: Hint) => void, calls: boolean) {
     const { pc, ticks, talk } = this;
     ticks.binaryType = "arraybuffer";
-    ticks.onmessage = ({ data }) => data instanceof ArrayBuffer && this.onTick(new Uint8Array(data));
+    ticks.onmessage = ({ data }) => data instanceof ArrayBuffer && this.counted() <= MANY && this.onTick(new Uint8Array(data));
     talk.onmessage = ({ data }) => {
+      if (this.counted() > MANY || typeof data !== "string" || data.length > LONG) return;
       let message: unknown;
       try {
         message = JSON.parse(data);
@@ -55,6 +60,13 @@ export class Peer {
       if (now === "disconnected") this.timer = window.setTimeout(() => this.close(), BROKEN);
     };
     if (calls) void this.say(() => pc.setLocalDescription());
+  }
+  /** Messages so far this second. */
+  private counted() {
+    const now = performance.now();
+    if (now - this.second > 1000) [this.second, this.count] = [now, 0];
+    if (++this.count > FLOOD) this.close();
+    return this.count;
   }
   private async say(set: () => Promise<void>) {
     try {

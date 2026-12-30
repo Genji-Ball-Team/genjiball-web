@@ -58,6 +58,7 @@
       <h1 id="paused-title"><span class="alone">Paused</span><span class="online">Room <span class="room-name"></span></span></h1>
       <ul class="people online"></ul>
       <gb-button class="copy-room online">Copy link</gb-button>
+      <gb-field label="New people can join" class="hosts online"><input type="checkbox" role="switch" class="room-lets" /></gb-field>
       <dl class="stats alone">
         <div><dt>Rounds won</dt><dd id="stat-wins"></dd></div>
         <div><dt>Deflects</dt><dd id="stat-deflects"></dd></div>
@@ -175,6 +176,7 @@
         <div class="room"><b class="room-name"></b><gb-button class="copy-room">Copy link</gb-button></div>
         <p id="room-state" role="status"></p>
         <ul class="people"></ul>
+        <gb-field label="New people can join" class="hosts"><input type="checkbox" role="switch" class="room-lets" /></gb-field>
         <p class="hosts">Bots and rules are as on the menu. If you close this page, the room is gone.</p>
         <gb-button variant="primary" id="room-play" class="hosts">Play</gb-button>
         <gb-button class="leave-room">Leave room</gb-button>

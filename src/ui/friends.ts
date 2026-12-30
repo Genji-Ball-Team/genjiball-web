@@ -14,12 +14,13 @@ export class Friends {
   private name = $<HTMLInputElement>("my-name");
   private code = $<HTMLInputElement>("room-code");
   private lists = document.querySelectorAll<HTMLElement>(".people");
+  private lets = document.querySelectorAll<HTMLInputElement>(".room-lets");
   private user: string | null = null;
   private asked = false;
   private party: Party | null = null;
 
-  /** `open` and `join` get into a room, `leave` out of it, `remove` puts someone else out. */
-  constructor(private on: { open: (name: string) => void; join: (name: string, code: string) => void; leave: () => void; remove: (id: number) => void; turned: () => void }) {
+  /** `open` and `join` get into a room, `leave` out of it, `remove` puts someone else out, `let` lets new people in or not. */
+  constructor(private on: { open: (name: string) => void; join: (name: string, code: string) => void; leave: () => void; remove: (id: number) => void; let: (open: boolean) => void; turned: () => void }) {
     try {
       this.name.value = localStorage.getItem(KEY) ?? "";
     } catch { /* private window */ }
@@ -36,6 +37,7 @@ export class Friends {
       this.named((name) => on.join(name, code));
     });
     for (const button of document.querySelectorAll<HTMLElement>(".leave-room")) button.addEventListener("click", () => on.leave());
+    for (const box of this.lets) box.addEventListener("change", () => on.let(box.checked));
     for (const button of document.querySelectorAll<HTMLElement>(".copy-room")) {
       const text = button.textContent;
       let back = 0;
@@ -100,7 +102,11 @@ export class Friends {
   show(party: Party | null) {
     this.party = party;
     const inside = !!party?.code, { people = [], hosting = false, code = "" } = party ?? {};
-    for (const e of document.querySelectorAll<HTMLElement>(".copy-room")) e.hidden = !inside || party!.shut;
+    for (const e of document.querySelectorAll<HTMLElement>(".copy-room")) e.hidden = !inside || party!.shut || !party!.open;
+    for (const box of this.lets) {
+      box.checked = !!party?.open;
+      box.disabled = !inside || party!.shut;
+    }
     $("friends-out").hidden = !!party;
     $("friends-in").hidden = !party;
     $("logged").hidden = !this.user;
@@ -109,7 +115,7 @@ export class Friends {
     this.name.closest<HTMLElement>("gb-field")!.hidden = !!this.user;
     for (const e of document.querySelectorAll(".room-name")) e.textContent = code;
     const host = people[0]?.name;
-    $("room-state").textContent = !inside || !people.length ? (hosting ? "Opening a room…" : "Connecting…") : party!.shut ? "The server is out of reach, so nobody new can join." : hosting ? (people.length > 1 ? "" : "Send your friends the link.") : party!.match ? "" : `Waiting for ${host} to start.`;
+    $("room-state").textContent = !inside || !people.length ? (hosting ? "Opening a room…" : "Connecting…") : party!.shut ? "The server is out of reach, so nobody new can join." : hosting ? (people.length > 1 || !party!.open ? "" : "Send your friends the link.") : party!.match ? "" : `Waiting for ${host} to start.`;
     for (const list of this.lists) list.replaceChildren(...people.map((p) => {
       const row = make("li", { className: p.you ? "you" : "" });
       row.append(make("span", { textContent: p.name }), make("output", { textContent: p.wins ? `${p.wins} won` : "" }));

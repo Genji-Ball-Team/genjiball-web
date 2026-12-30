@@ -25,7 +25,7 @@ export class Writer {
   bytes() { return new Uint8Array(this.view.buffer, 0, this.length); }
 }
 
-/** Reading past the end throws a RangeError: what comes in from someone else may be anything. */
+/** Reading past the end throws a RangeError, and so does a place that can't be: what comes in from someone else may be anything. */
 export class Reader {
   private view: DataView;
   private at = 0;
@@ -39,6 +39,12 @@ export class Reader {
   i16() { return this.view.getInt16(this.skip(2)); }
   u32() { return this.view.getUint32(this.skip(4)); }
   f32() { return this.view.getFloat32(this.skip(4)); }
-  vec(): Vec { return [this.f32(), this.f32(), this.f32()]; }
+  /** A number there can be, not NaN or endless. */
+  real() {
+    const v = this.f32();
+    if (!Number.isFinite(v)) throw new RangeError();
+    return v;
+  }
+  vec(): Vec { return [this.real(), this.real(), this.real()]; }
   near(): Vec { return [this.i16() / FINE, this.i16() / FINE, this.i16() / FINE]; }
 }
