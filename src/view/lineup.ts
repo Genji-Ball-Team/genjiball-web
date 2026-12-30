@@ -52,8 +52,10 @@ export class Lineup {
       const wanted = Number(i <= this.bots);
       if (wanted && !one.there && i) this.effects.ring(one.motion.at.clone().setY(0.03), colour("soft"), 0.9, 0.4, true);
       one.there = still ? wanted : MathUtils.clamp(one.there + (wanted ? dt : -dt) * 4.5, 0, 1);
-      one.fighter.group.visible = one.there > 0;
-      if (!one.there) return;
+      // Invisible children still have their bone matrices updated by Three.
+      const { group } = one.fighter;
+      if (!one.there) return group.removeFromParent();
+      if (!group.parent) this.scene.add(group);
       one.motion.at.y = (1 - one.there) ** 2 * 1.2;
       one.motion.grounded = one.there === 1;
       one.fighter.update(one.motion, time + i * 1.7, dt);

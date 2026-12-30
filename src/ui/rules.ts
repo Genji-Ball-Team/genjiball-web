@@ -14,12 +14,6 @@ export class RulesPanel {
   private rows: { name: RuleName; row: HTMLElement; show: () => void; when?: (typeof SETTINGS)[number]["when"] }[] = [];
 
   constructor(private picks: Picks, private turned: () => void) {
-    for (const setting of SETTINGS) {
-      const { name, when } = setting;
-      const [row, show] = "choices" in setting ? this.choice(setting) : "low" in setting ? this.slider(setting) : this.onOff(name, setting.label);
-      document.querySelector(`#rules [data-tab="${setting.group}"]`)!.append(row);
-      this.rows.push({ name, row, show, when });
-    }
     this.preset.append(...Object.keys(PRESETS).map((name) => make("option", { value: name, textContent: name })));
     this.preset.addEventListener("change", () => {
       if (this.preset.value !== CUSTOM) this.picks.rules = presetRules(this.preset.value as Preset);
@@ -36,7 +30,19 @@ export class RulesPanel {
       back = window.setTimeout(() => (link.textContent = name), 1600);
     });
     this.show();
-    this.panel = new Panel("rules", turned);
+    this.panel = new Panel("rules", () => {
+      if (!this.rows.length) this.build();
+      turned();
+    });
+  }
+  private build() {
+    for (const setting of SETTINGS) {
+      const { name, when } = setting;
+      const [row, show] = "choices" in setting ? this.choice(setting) : "low" in setting ? this.slider(setting) : this.onOff(name, setting.label);
+      document.querySelector(`#rules [data-tab="${setting.group}"]`)!.append(row);
+      this.rows.push({ name, row, show, when });
+    }
+    this.show();
   }
 
   /** All of them at once, from a link. */

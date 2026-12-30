@@ -6,6 +6,7 @@ import { Tape } from "./replay/tape.ts";
 import { Game } from "./sim/game.ts";
 import { TICK, type Vec } from "./sim/math.ts";
 import { Sound } from "./sound.ts";
+import { drawing } from "./ui/crosshair.ts";
 import { CrosshairPanel } from "./ui/crosshair-panel.ts";
 import { Editor } from "./ui/editor.ts";
 import { Full } from "./ui/full.ts";
@@ -100,7 +101,11 @@ const graphics = new Graphics(picks, auto, (look) => {
   show.effects.soft = !look.shadows;
   still = false;
 });
+const hudTab = document.querySelector<HTMLElement>('#settings [data-tab="hud"]')!;
+let crosshair: CrosshairPanel | undefined;
+$("aim").innerHTML = drawing(picks.crosshair);
 const settings = new Settings(picks, () => {
+  if (!hudTab.hidden) crosshair ??= new CrosshairPanel(hudTab, () => picks.crosshair, keep);
   graphics.show();
   arrange();
   asked = 0;
@@ -114,7 +119,6 @@ const full = new Full(picks, () => {
   pause();
   return playing;
 });
-new CrosshairPanel(document.querySelector<HTMLElement>('#settings [data-tab="hud"]')!, () => picks.crosshair, keep);
 const editor = new Editor(hud, () => picks.layout, () => touch, () => picks.rate, keep, () => {
   if (game) hud.open(game);
 });
