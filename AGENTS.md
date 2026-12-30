@@ -16,7 +16,7 @@ Local only: no remote, no push, no publishing, no deploy unless the user asks.
   (`Water` in `sim/body.ts`). The ball skims on an unseen surface at -15 (the "Moderate" water of `waterOf` in `sim/rules.ts`). Only the sea at the bottom, about
   -26, is drawn (`SEA` in `view/world.ts`), with the island as a tall block standing in it.
 - **The bubble** in the middle has v1.3.3's size (3.5) and pushes players out half a metre before they touch it. Hiding it
-  in the settings only hides it: the push stays. `view/arena.ts` draws it, the bounce pads and the edge of a smaller arena.
+  in the settings also takes its push away (the user's call; v1.3.3 has no such switch). `view/arena.ts` draws it, the bounce pads and the edge of a smaller arena.
 - **The rules** (`sim/rules.ts`): v1.3.3's settings, ranges and presets in one table, which `ui/rules.ts` makes the Rules panel
   from. The recordings only cover the defaults, so those must keep playing exactly the same. The other motions, physics,
   mobilities, waters, pads and abilities follow v1.3.3's code but were never compared with Overwatch. Left out: tournaments,

@@ -118,6 +118,8 @@ const scenes = {
     check(!(await shown()), "the choice is kept");
     await page.click("#play"); await page.waitForFunction(() => window.gb.game); await wait(page, 300);
     check(!(await shown()), "nor in the game");
+    await page.evaluate(() => window.gb.game.you.body.put([1, 0, 0])); await wait(page, 700);
+    check(await page.evaluate(() => Math.hypot(window.gb.game.you.body.at[0], window.gb.game.you.body.at[2]) < 1.2), "nothing pushes where it was");
     if (mouse) {
       check((await page.textContent("#deflect kbd")) === "Q", "the HUD names Q");
       await page.keyboard.down("KeyE"); check(!(await page.evaluate(() => window.gb.input.take().deflect)), "E no longer deflects"); await page.keyboard.up("KeyE");
@@ -126,7 +128,7 @@ const scenes = {
       await page.evaluate(() => document.exitPointerLock());
     } else await page.click("#touch-pause");
     await page.waitForFunction(() => document.body.dataset.screen === "paused");
-    await page.click("#paused .open-settings"); await page.click("#settings .tabs [value=game]"); await page.click("#bubble"); check(await shown(), "it's back"); await wait(page, 200); await shot("settings-paused");
+    await page.click("#paused .open-settings"); await page.click("#settings .tabs [value=game]"); await page.click("#bubble"); check(await shown() && await page.evaluate(() => window.gb.game.rules.bubble === 3.5), "it's back, push and all"); await wait(page, 200); await shot("settings-paused");
     await page.keyboard.press("Escape"); check(await page.isVisible("#resume"), "Esc closes the settings");
   },
   // every tab and preset; what is picked is in the game, and still there after a reload
@@ -157,6 +159,88 @@ const scenes = {
     await page.waitForFunction(() => window.gb.game.you.body.at[1] > 3, null, { timeout: 5000 }); await shot("pads-up"); await page.evaluate(() => window.stopJump());
     if (await page.evaluate(() => document.body.hasAttribute("data-touch"))) await page.click("#power"); else await page.keyboard.press("KeyQ", { delay: 80 });
     await page.waitForFunction(() => window.gb.game.power.wait > 0, null, { timeout: 3000 }); await wait(page, 100); await shot("ability-used");
+  },
+  // what went wrong before: broken storage, a lost graphics chip, leaving while the mouse is asked for, many games, short screens
+  odd: async (page, shot) => {
+    const check = (ok, what) => { if (!ok) throw new Error(`odd: ${what}`); };
+    const touch = await page.evaluate(() => document.body.hasAttribute("data-touch"));
+    const screen = (name) => page.waitForFunction((n) => document.body.dataset.screen === n, name, { timeout: 6000 });
+    const pause = async () => { if (touch) await page.click("#touch-pause"); else await page.evaluate(() => document.exitPointerLock()); await screen("paused"); };
+    const start = async () => { await page.click("#play"); await screen("play"); };
+    await page.evaluate(() => { const old = JSON.parse(localStorage.getItem("genjiball-web") ?? "{}"); localStorage.setItem("genjiball-web", JSON.stringify({ ...old, level: 1.5, quality: "toString", resolution: 1e6, bots: 11 })); });
+    await page.reload(); await page.waitForSelector("body[data-ready]", { timeout: 8000 });
+    await start(); await wait(page, 400);
+    check(!(await page.isVisible("#power")), "no box for an ability nobody has");
+    await page.evaluate(() => { const { game } = window.gb; game.rounds = 12; game.you.wins = 3; }); await wait(page, 200); await shot("odd-score");
+    if (touch) {
+      // a thumb on the stick, and paused with another finger
+      const still = await page.evaluate(() => {
+        const c = document.getElementById("view"), p = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: "touch", clientX: x, clientY: y, bubbles: true }));
+        p("pointerdown", 60, 300); p("pointermove", 60, 240);
+        const before = window.gb.input.take().forward;
+        document.getElementById("touch-pause").click(); p("pointermove", 60, 200);
+        return [before, window.gb.input.take().forward];
+      });
+      check(still[0] > 0.9 && still[1] === 0, `the stick lets go on pause: ${still}`);
+    } else {
+      await pause();
+      // Resume, refused at first, and Back to menu meanwhile
+      await page.evaluate(() => { const c = document.getElementById("view"), real = c.requestPointerLock.bind(c); let no = 2; c.requestPointerLock = (o) => (no-- > 0 ? Promise.reject(new Error("no")) : real(o)); document.getElementById("resume").click(); document.getElementById("leave").click(); });
+      await wait(page, 1500);
+      check(await page.evaluate(() => document.body.dataset.screen === "menu" && !document.pointerLockElement), "leaving stops asking for the mouse");
+      await page.evaluate(() => { window.real = HTMLCanvasElement.prototype.requestPointerLock; document.getElementById("view").requestPointerLock = () => Promise.reject(new Error("never")); });
+      await page.click("#play"); await wait(page, 2300);
+      check((await page.textContent("#menu .note")).length > 5, "a refusal is explained"); await shot("odd-refused");
+      await page.evaluate(() => { document.getElementById("view").requestPointerLock = window.real; });
+      await start(); await pause();
+    }
+    if (touch) await screen("paused");
+    // the target ring goes away on the paused picture too
+    await page.click("#paused .open-settings"); await page.click("#settings .tabs [value=game]"); await page.click("#aims"); check(!(await page.evaluate(() => window.gb.show.aimed.visible)), "no ring once it is off"); await page.click("#aims"); await page.keyboard.press("Escape");
+    // many games
+    const memory = () => page.evaluate(() => { const { memory, programs } = window.gb.stage.renderer.info; return [memory.textures, memory.geometries, programs.length]; });
+    const all = [];
+    for (let i = 0; i < 3; i++) { await page.click("#resume"); await screen("play"); await wait(page, 300); all.push(String(await memory())); await pause(); await page.click("#leave"); await screen("menu"); await start(); await wait(page, 300); await pause(); }
+    check(all[1] === all[2], `games leave nothing behind: ${all.join(" / ")}`);
+    // out: what is pressed then doesn't count in the next round
+    await page.click("#resume"); await screen("play");
+    const late = await page.evaluate(async () => {
+      const { game, input } = window.gb; game.you.alive = false;
+      input.held.add("KeyE"); input.fresh.add("KeyE"); input.jumps = 1; input.held.delete("KeyE");
+      await new Promise((r) => setTimeout(r, 200)); game.you.alive = true;
+      return [input.fresh.size, input.jumps];
+    });
+    check(String(late) === "0,0", `nothing left over: ${late}`);
+    // the graphics chip goes away and comes back
+    const before = await memory();
+    await page.evaluate(() => { window.lose = window.gb.stage.renderer.getContext().getExtension("WEBGL_lose_context"); window.lose.loseContext(); });
+    await screen("paused"); await page.evaluate(() => window.lose.restoreContext());
+    await page.waitForFunction(() => !window.gb.stage.lost, null, { timeout: 8000 }); await wait(page, 300); await shot("odd-restored");
+    await page.click("#resume"); await screen("play"); await wait(page, 500); await shot("odd-resumed");
+    check((await memory())[2] === before[2], `every shader is back: ${before} / ${await memory()}`);
+    await pause(); await page.click("#leave"); await screen("menu");
+    for (const [w, h] of [[667, 375], [568, 320], [390, 500]]) {
+      await page.setViewportSize({ width: w, height: h }); await wait(page, 300); await shot(`odd-${w}-menu`);
+      check(await page.evaluate(() => ((document.querySelector("#menu").scrollTop = 0), document.querySelector("#menu h1").getBoundingClientRect().top >= 0)), `${w}: the menu starts on screen`);
+      check(await page.evaluate(() => document.querySelector("#play").getBoundingClientRect().bottom <= innerHeight), `${w}: Play is on screen`);
+      for (const name of ["rules", "settings"]) {
+        await page.click(`#menu .open-${name}`); await wait(page, 150); await shot(`odd-${w}-${name}`);
+        const seen = await page.evaluate((n) => [`#${n} h1`, `#${n} .tabs`, `#${n} .back`].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), name);
+        check(seen.every(Boolean), `${w} ${name}: title, tabs and Back on screen: ${seen}`);
+        await page.click(`#${name} .back`);
+      }
+    }
+  },
+  // pads half over the edge, and ones that only work in the air
+  pads: async (page, shot) => {
+    for (const [name, distance, range] of [["edge", 21, 6], ["air", 12, 1]]) {
+      await page.evaluate(([d, r]) => Object.assign(window.gb.picks.rules, { pads: true, padDistance: d, padRange: r, countdown: 20 }), [distance, range]);
+      await page.click("#play"); await page.waitForFunction(() => window.gb.game);
+      await page.evaluate((d) => { const { game, input } = window.gb; game.you.body.put([d - 9, 0, 6]); input.lookAlong([0.8, -0.35, -0.6]); }, distance);
+      await wait(page, 2600); await shot(`pads-${name}`);
+      if (await page.isVisible("#touch-pause")) await page.click("#touch-pause"); else await page.evaluate(() => document.exitPointerLock());
+      await page.click("#leave");
+    }
   },
   speed: async (page) => {
     await page.fill("#bots", "11");
@@ -201,7 +285,10 @@ let bad = 0;
 await Promise.all(Object.entries(devices).flatMap(([device, options]) => Object.entries(scenes).map(async ([name, run]) => {
   if (only.length && !only.includes(name) && !only.includes(device) && !only.includes(`${device}-${name}`)) return;
   const page = await (await browser.newContext(options)).newPage();
-  page.on("console", (m) => ["error", "warning"].includes(m.type()) && (bad++, console.log(`${device} ${name}:`, m.text().slice(0, 600))));
+  page.setDefaultTimeout(8000);
+  if (options.hasTouch) page.click = (what, how) => page.tap(what, how); // a click is a mouse, and brings its controls
+  // the last one is Three.js clearing up after a lost graphics chip
+  page.on("console", (m) => ["error", "warning"].includes(m.type()) && !m.text().includes("object does not belong to this context") && (bad++, console.log(`${device} ${name}:`, m.text().slice(0, 600))));
   page.on("pageerror", (e) => (bad++, console.log(`${device} ${name}:`, e.stack)));
   try {
     await page.goto(URL_);

@@ -203,6 +203,16 @@ test("dashing out of a small arena sends you back too", () => {
   expect(far).toBeLessThan(18);
   expect(-g.you.body.at[2]).toBeLessThan(15);
 });
+test("the bubble can be switched off during a game", () => {
+  const g = alone({}, [1, 0, 0]);
+  g.rules.bubble = 0;
+  play(g, 3, () => still);
+  expect(g.you.body.at[0]).toBeCloseTo(1, 1);
+  // not even a jump through the very middle
+  g.you.body.put([0.1, 0.5, 0]);
+  play(g, 2, () => still);
+  expect(g.you.body.at[0]).toBeCloseTo(0.1, 1);
+});
 test("a smaller arena sends you back in", () => {
   expect(radiusOf(DEFAULTS)).toBe(60);
   expect(radiusOf(rulesOf({ radius: 3 }))).toBe(10);

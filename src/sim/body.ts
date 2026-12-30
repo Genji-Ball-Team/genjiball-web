@@ -246,11 +246,9 @@ class Water {
   private leaves = new Rule(0, false);
   private ashore = new Rule(0, false);
   private last?: { at: Vec; vy: number; dashing: boolean };
-  private bubble: number;
   private far: number;
 
   constructor(private rules: Rules) {
-    this.bubble = rules.bubble + BEFORE_BUBBLE;
     this.far = radiusOf(rules) + TOO_FAR;
   }
 
@@ -265,7 +263,8 @@ class Water {
     const inwards = () => sub(CENTRE, body.at);
     const past = (q: Vec, edge: number) => !(Math.abs(q[0]) <= edge && Math.abs(q[2]) <= edge);
 
-    if (this.inBubble.due(dist(p, CENTRE) < this.bubble)) {
+    const { bubble } = this.rules; // may be switched off during a game
+    if (this.inBubble.due(bubble > 0 && dist(p, CENTRE) < bubble + BEFORE_BUBBLE)) {
       body.push(sub(body.at, CENTRE), 10, false);
       body.push([0, 1, 0], 1.5, true);
     }

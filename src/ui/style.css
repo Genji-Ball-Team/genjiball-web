@@ -98,6 +98,7 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
   position: relative; overflow: hidden; display: grid; align-content: space-between; justify-items: start; width: 84px; height: 72px; padding: 9px 10px; border: 1px solid var(--border);
   border-radius: var(--r); background: var(--panel); color: var(--fg); font-size: 1rem; text-align: left;
 }
+.ability[hidden] { display: none; }
 .ability b { position: relative; font-weight: var(--title-weight); font-stretch: var(--title-width); }
 .ability kbd { position: relative; }
 .ability i { position: absolute; inset: auto 0 0; height: 3px; background: var(--green); transform-origin: left; transform: scaleX(var(--ready, 1)); }
@@ -118,13 +119,16 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 #touch-pause { right: 16px; top: 14px; width: 44px; height: 44px; display: grid; place-items: center; }
 #touch-pause svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 [data-touch] .ability { pointer-events: auto; touch-action: none; height: 88px; align-content: center; justify-items: center; }
+.note { min-height: 0; color: var(--down); }
+.note:empty { display: none; }
 @media (max-width: 500px) { [data-touch] #power { position: absolute; right: 0; bottom: 160px; width: 176px; height: 52px; } } /* clear of the stick */
 [data-touch] #score { left: 16px; bottom: auto; top: 16px; }
 [data-touch] #frames { left: 16px; top: 44px; }
+@media (max-width: 500px) { [data-touch] #score { left: 0; right: 0; top: 48px; text-align: center; } }
 [data-touch] #ball-speed { font-size: 2.4rem; }
 [data-touch] .watching ~ #touch :is(#touch-jump, #stick) { display: none; }
 
-@media (min-width: 761px) {
+@media (min-width: 761px), (orientation: landscape) {
   [data-panel] .panel { display: grid; grid-template: auto auto / 1fr auto; align-items: center; }
   [data-panel] #settings { grid-template-rows: auto auto minmax(0, 1fr); }
   [data-panel] #rules { grid-template-rows: auto auto auto minmax(0, 1fr); }
@@ -133,15 +137,15 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
   .panel > h1 { grid-area: 1 / 1; }
   .panel > .back { grid-area: 1 / 2; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   /* the tabs stay where they are */
-  .panel [data-tab]:not([hidden]) { min-height: 325px; align-content: start; }
-  .panel { justify-content: flex-end; }
+  .panel [data-tab]:not([hidden]) { min-height: min(325px, 38vh); }
+  .panel { justify-content: safe flex-end; }
   .panel > :not([data-tab]) { flex: none; }
-  .side { inset: auto 0 0; width: auto; box-sizing: border-box; padding: 24px 24px max(28px, env(safe-area-inset-bottom)); justify-content: flex-end; gap: 14px; max-height: 100%; }
+  .side { inset: auto 0 0; width: auto; box-sizing: border-box; padding: 24px 24px max(28px, env(safe-area-inset-bottom)); justify-content: safe flex-end; gap: 14px; max-height: 100%; }
   .side::before { inset: auto 0 0; width: auto; height: 74vh; background: linear-gradient(0deg, var(--bg) 62%, transparent); }
   #rules { height: 88%; }
-  #rules [data-tab] { flex: 1; }
+  #rules [data-tab]:not([hidden]) { flex: 1; min-height: 0; }
   #rules::before { height: 100vh; background: linear-gradient(0deg, var(--bg) 80%, transparent); }
   .go { margin-bottom: 0; }
 }
@@ -150,9 +154,16 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
   .go { margin-bottom: 4px; }
   .pick output { font-size: 1.8rem; }
 }
-@media (max-height: 500px) and (min-width: 761px) {
-  .side { justify-content: flex-start; padding-block: 18px; box-sizing: border-box; width: 44vw; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .side { justify-content: flex-start; padding-block: 18px; box-sizing: border-box; width: max(44vw, 340px); padding-left: clamp(20px, 5vw, 60px); }
   .stats div { padding: 3px 0; }
+  /* Play stays on the screen */
+  #menu { gap: 10px; }
+  #menu h1 { font-size: 2.1rem; }
+  #menu p { font-size: 0.95rem; line-height: 1.35; margin: 0; }
+  #menu .pick { row-gap: 0; }
+  #menu .pick output { font-size: 1.5rem; }
+  #menu .go { margin: 0; }
   .switches { row-gap: 4px; margin: 0; }
   .panel [data-tab]:not([hidden]) { gap: 10px; }
   [data-panel] #rules { grid-template: auto auto minmax(0, 1fr) / auto 1fr auto; }

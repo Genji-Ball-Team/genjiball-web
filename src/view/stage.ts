@@ -18,6 +18,8 @@ export class Stage {
   private target: WebGLRenderTarget;
   private glow: Glow;
   private page = "";
+  /** The browser took the graphics chip away. Nothing can be drawn until it gives it back. */
+  lost = false;
   private look: Look = { ratio: 1, smooth: true, shadows: true, glow: true };
   /** Horizontal field of view in degrees. */
   fov = 103;
@@ -26,7 +28,8 @@ export class Stage {
   /** And up, on phones. */
   rise = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `lost` is called right then, `back` before anything is drawn again, to make what was only on the chip. */
+  constructor(canvas: HTMLCanvasElement, lost: () => void, back: () => Promise<void>) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: "high-performance" });
     const { renderer } = this, gl = renderer.getContext(), names = gl.getExtension("WEBGL_debug_renderer_info");
     this.chip = String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
@@ -37,6 +40,14 @@ export class Stage {
     const kind = renderer.extensions.has("EXT_color_buffer_float") ? { type: UnsignedInt101111Type, format: RGBFormat } : { type: HalfFloatType, format: RGBAFormat };
     this.target = new WebGLRenderTarget(1, 1, { ...kind, samples: 4, resolveDepthBuffer: false });
     this.glow = new Glow(renderer, kind);
+    canvas.addEventListener("webglcontextlost", () => {
+      this.lost = true;
+      lost();
+    });
+    canvas.addEventListener("webglcontextrestored", async () => {
+      await back();
+      this.lost = false;
+    });
   }
   /** `quick` only changes the resolution, and leaves the canvas as it is: that can't be seen happening. */
   set(look: Look, quick = false) {

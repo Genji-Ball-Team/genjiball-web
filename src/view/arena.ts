@@ -78,10 +78,10 @@ export class Arena {
     this.pads.children.forEach((mesh, i) => {
       mesh.visible = i < spots.length;
       if (!mesh.visible) return;
-      const [x, z] = spots[i];
-      mesh.position.set(x, Math.max(Math.abs(x), Math.abs(z)) < ISLAND ? PAD_HIGH : -0.1, z);
-      // as wide as it works for someone standing there
-      mesh.scale.setScalar(Math.max(0.6, onFloor(rules.padRange)));
+      // as wide as it works for someone standing there; one that only works in the air hangs there
+      const [x, z] = spots[i], wide = onFloor(rules.padRange), ashore = Math.max(Math.abs(x), Math.abs(z)) - wide < ISLAND;
+      mesh.position.set(x, !wide ? CENTRE[1] : ashore ? PAD_HIGH : -0.1, z);
+      mesh.scale.setScalar(wide || rules.padRange);
     });
     this.edge.visible = playing && rules.radius > 0;
     if (!this.edge.visible) return;

@@ -112,6 +112,11 @@ export class Fighter {
     this.group.add(this.arc);
   }
   get group() { return this.model.group; }
+  dispose() {
+    this.model.dispose();
+    this.arc.geometry.dispose();
+    this.arc.material.dispose();
+  }
   /** Only the hands and the sword, in front of the eyes. */
   set firstPerson(on: boolean) {
     this.headless = on && this.fallen < 0;
@@ -427,6 +432,8 @@ export class Fighter {
   }
   private drop(dt: number) {
     this.fallen += dt;
+    this.group.visible = this.fallen < 1.6;
+    if (!this.group.visible) return;
     const { group, model, pieces, middles } = this, { position: at } = group, t = this.fallen;
     const floor = (Math.max(Math.abs(at.x), Math.abs(at.z)) < ISLAND ? 0 : SEA) - at.y;
     for (const piece of pieces) piece.step(floor + 0.03, Math.min(dt, 0.033));
@@ -440,6 +447,5 @@ export class Fighter {
     model.inside.value.copy(colour("down", MathUtils.lerp(1.1, 2.4, Math.max(1 - t * 3, gone))));
     model.glow.value.lerp(colour("bg"), ease(3, dt));
     group.scale.setScalar(1);
-    group.visible = t < 1.6;
   }
 }

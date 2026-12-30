@@ -25,6 +25,7 @@ export class Input {
   private fresh = new Set<string>();
   private jumps = 0;
   private stick = { x: 0, y: 0 };
+  private lift = () => {}; // every finger
 
   constructor(private canvas: HTMLElement) {
     document.addEventListener("pointerlockchange", () => {
@@ -70,9 +71,9 @@ export class Input {
   }
 
   get locked() { return document.pointerLockElement === this.canvas; }
-  /** The browser refuses for a moment after Esc, so this tries again. */
-  async lock(tries = 4): Promise<boolean> {
-    for (; tries > 0; tries--) {
+  /** The browser refuses for a moment after Esc, so this tries again, for as long as it's `wanted`. */
+  async lock(wanted: () => boolean, tries = 4): Promise<boolean> {
+    for (; tries > 0 && wanted(); tries--) {
       for (const options of [{ unadjustedMovement: true }, undefined]) {
         try {
           await this.canvas.requestPointerLock(options);
@@ -96,11 +97,16 @@ export class Input {
     this.yaw -= x * degrees;
     this.pitch = clamp(this.pitch - (this.invert ? -y : y) * degrees, -STEEPEST, STEEPEST);
   }
-  private release() {
+  /** Nothing is held any more. */
+  release() {
     this.held.clear();
+    this.forget();
+    this.lift();
+  }
+  /** Presses that weren't used, while you are out. */
+  forget() {
     this.fresh.clear();
     this.jumps = 0;
-    this.stick = { x: 0, y: 0 };
   }
 
   /** What is wanted this tick. A press of jump counts once. */
@@ -135,7 +141,9 @@ export class Input {
     };
     this.canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse") return;
-      fingers.set(e.pointerId, { move: e.clientX < innerWidth * 0.45, x: e.clientX, y: e.clientY });
+      const move = e.clientX < innerWidth * 0.45;
+      if (move && [...fingers.values()].some((f) => f.move)) return; // one thumb moves
+      fingers.set(e.pointerId, { move, x: e.clientX, y: e.clientY });
     });
     addEventListener("pointermove", (e) => {
       const f = fingers.get(e.pointerId);
@@ -151,13 +159,21 @@ export class Input {
     };
     addEventListener("pointerup", up);
     addEventListener("pointercancel", up);
-    for (const [name, button] of Object.entries(buttons)) {
+    const on = Object.entries(buttons).map(([name, button]) => {
+      const ids = new Set<number>();
       button.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         if (name === "touchJump") this.jumps++;
         this.hold(name);
+        ids.add(e.pointerId);
       });
-      for (const end of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(end, () => this.held.delete(name));
-    }
+      for (const end of ["pointerup", "pointercancel", "pointerleave"] as const) button.addEventListener(end, (e) => ids.delete(e.pointerId) && !ids.size && this.held.delete(name));
+      return ids;
+    });
+    this.lift = () => {
+      fingers.clear();
+      steer(0, 0);
+      for (const ids of on) ids.clear();
+    };
   }
 }

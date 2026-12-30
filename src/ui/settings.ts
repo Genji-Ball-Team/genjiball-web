@@ -61,6 +61,7 @@ export class Settings {
   private wait(button: HTMLElement, action: Action, slot: number) {
     this.stop?.();
     button.textContent = "Press a key";
+    button.setAttribute("aria-label", `${ACTIONS[action]}: press a key. Escape keeps it as it is, Backspace empties it.`);
     button.classList.add("on");
     const end = new AbortController(), how = { capture: true, passive: false, signal: end.signal };
     const done = () => {

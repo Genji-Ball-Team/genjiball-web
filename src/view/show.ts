@@ -50,7 +50,10 @@ export class Show {
     }
   }
   close() {
-    for (const { fighter } of this.shown.values()) this.scene.remove(fighter.group);
+    for (const { fighter } of this.shown.values()) {
+      this.scene.remove(fighter.group);
+      fighter.dispose();
+    }
     this.shown.clear();
     this.ballFrom = this.ballTo = null;
     this.count.sprite.visible = this.chased.visible = this.aimed.visible = false;

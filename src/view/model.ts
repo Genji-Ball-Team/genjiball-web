@@ -82,6 +82,7 @@ export class Model {
   readonly glow = { value: new Color() };
   /** The two halves after a hit; before that, the first one is the whole fighter. */
   readonly halves: (Half & { mesh: SkinnedMesh })[];
+  private skeleton: Skeleton;
   /** The plane of the cut (normal, distance), how far it has burnt away from there, and the colour of the inside. */
   readonly cut = { value: new Vector4() };
   readonly burnt = { value: 0 };
@@ -94,7 +95,7 @@ export class Model {
       return bone;
     });
     this.group.add(...bones);
-    const skeleton = new Skeleton(bones, inverses);
+    const skeleton = (this.skeleton = new Skeleton(bones, inverses));
     const shared = {
       paint: { value: paint(you) }, surface: { value: SURFACE }, rim: { value: colour(you ? "green" : "soft", 0.22) },
       glow: this.glow, cut: this.cut, burnt: this.burnt, inside: this.inside,
@@ -114,6 +115,14 @@ export class Model {
     this.join();
   }
 
+  /** The shape is everyone's and stays. */
+  dispose() {
+    this.skeleton.dispose();
+    for (const { mesh } of this.halves) {
+      (mesh.material as MeshStandardMaterial).dispose();
+      mesh.customDepthMaterial!.dispose();
+    }
+  }
   set armsOnly(on: boolean) {
     this.halves[0].mesh.geometry = on ? arms : whole;
   }

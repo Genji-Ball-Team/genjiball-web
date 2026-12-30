@@ -21,6 +21,7 @@ export interface Rules {
   incomingMin: number; incomingMax: number; homingStart: number; homingHold: number; homingRamp: number; surfaceHoming: number;
   // the arena
   water: "moderate" | "none" | "minimal" | "flood";
+  /** 0: none, and no push. */
   bubble: number;
   /** 0: the island's own 60. */
   radius: number;

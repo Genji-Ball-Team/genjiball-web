@@ -18,13 +18,18 @@ import { Stage } from "./view/stage.ts";
 import { createWorld } from "./view/world.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
-const touch = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+/** Played with fingers. At first a guess, then whatever pressed last outside a round: a tablet can have a mouse too. */
+let touch = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 document.body.toggleAttribute("data-touch", touch);
 await document.fonts.load("800 40px Saira");
 
 const canvas = $("view");
-const stage = new Stage(canvas as HTMLCanvasElement);
+const stage = new Stage(canvas as HTMLCanvasElement, () => pause(), async () => {
+  world.mirror();
+  await stage.warm(show.effects.samples);
+  still = false;
+});
 const { camera } = stage;
 const world = createWorld(stage.renderer, stage.scene, touch ? 1024 : 2048);
 const sound = new Sound(), input = new Input(canvas), hud = new Hud();
@@ -37,6 +42,7 @@ let game: Game | null = null;
 let owed = 0; // seconds the game still has to catch up with
 let skipping = false;
 let paused = 0;
+let last = performance.now();
 let fought = false; // the ball has been in play this round
 
 let resized = false, still = false; // still: what's on the canvas is right
@@ -44,9 +50,12 @@ addEventListener("resize", () => (resized = true));
 
 /** The place as the rules have it. On the menu the bubble only shows with a panel open: there it would hide the moon. */
 function arrange() {
-  const rules = game?.rules ?? picks.rules;
+  // switched off, it is gone: nothing unseen may push you
+  const bubble = picks.bubble ? picks.rules.bubble : 0;
+  if (game) game.rules.bubble = bubble;
+  const rules = game?.rules ?? { ...picks.rules, bubble };
   world.arrange(rules, !!game);
-  world.arena.bubble.visible = picks.bubble && rules.bubble > 0 && (screen !== "menu" || "panel" in document.body.dataset);
+  world.arena.bubble.visible = bubble > 0 && (screen !== "menu" || "panel" in document.body.dataset);
 }
 const picks = setUpMenu((now, what) => {
   lineup.bots = now.bots;
@@ -60,6 +69,7 @@ const picks = setUpMenu((now, what) => {
   if (what) arrange();
   // the paused game shows it right away
   if (game && screen === "paused") {
+    show.draw(game, owed / TICK, camera, last / 1000, 0, game.you.alive ? input.facing : null);
     placeCamera(game, 0, 0);
     still = false;
   }
@@ -82,8 +92,12 @@ const graphics = new Graphics(picks, auto, (look) => {
 const settings = new Settings(picks, () => {
   graphics.show();
   arrange();
+  asked = 0;
 });
-const rules = new RulesPanel(picks, arrange);
+const rules = new RulesPanel(picks, () => {
+  arrange();
+  asked = 0;
+});
 const full = new Full(picks, () => {
   const playing = screen === "play" || performance.now() - paused < 500;
   pause();
@@ -107,10 +121,23 @@ function go(to: Screen) {
   sound.ball(null);
   settle();
 }
+/** Which press of Play or Resume is waiting for the mouse: none once something else was pressed. */
+let asked = 0, asks = 0;
+const note = (text: string) => document.querySelectorAll(".note").forEach((e) => (e.textContent = text));
 async function play() {
+  if (stage.lost || asked) return;
+  const mine = (asked = ++asks);
   sound.start();
   input.keys = picks.keys;
-  if (!touch && !(await input.lock())) return;
+  note("");
+  const got = touch || (await input.lock(() => asked === mine));
+  if (asked !== mine) {
+    if (!asked && screen !== "play") document.exitPointerLock();
+    return;
+  }
+  asked = 0;
+  if (!got) return note("The browser didn't hand over the mouse. Press it again.");
+  if (stage.lost) return document.exitPointerLock?.();
   // second: it uses up the click, and the mouse may take a few tries
   void full.enter();
   if (!game) {
@@ -130,10 +157,13 @@ function pause() {
   $("stat-speed").textContent = game.fastest.toFixed(0);
   paused = performance.now();
   document.exitPointerLock?.();
+  input.release();
   go("paused");
   $("resume").focus();
 }
 function leave() {
+  asked = 0;
+  note("");
   show.close();
   game = null;
   go("menu");
@@ -172,9 +202,18 @@ addEventListener("visibilitychange", () => document.hidden && pause());
 // Ctrl + W closes the tab, and crouching while running is Ctrl + W
 addEventListener("beforeunload", (e) => screen === "play" && !touch && e.preventDefault());
 
+let pressed = "";
+addEventListener("pointerdown", (e) => (pressed = e.pointerType), true);
+addEventListener("click", (e) => {
+  if (screen === "play" || !e.detail || !pressed) return; // detail 0: with a key
+  touch = pressed !== "mouse";
+  document.body.toggleAttribute("data-touch", touch);
+}, true);
+
 // --- one frame ---
 
 function tick(g: Game) {
+  if (!g.you.alive) input.forget();
   g.step(g.you.alive ? input.take() : null);
   if (skipping) return;
   show.ticked(g, camera.position);
@@ -242,7 +281,7 @@ function placeCamera(g: Game, time: number, dt: number) {
   }
 }
 function menuCamera(time: number, dt: number) {
-  const phone = innerWidth <= 760, drift = calm ? 0 : Math.sin(time * 0.18);
+  const phone = innerWidth <= Math.min(760, innerHeight), drift = calm ? 0 : Math.sin(time * 0.18);
   stage.fov = phone ? 46 : 62;
   stage.shift = phone ? 0 : 0.19;
   stage.rise = phone ? 0.24 : 0.04;
@@ -252,10 +291,10 @@ function menuCamera(time: number, dt: number) {
   camera.lookAt(drift * 0.12, 1.35, 6);
 }
 
-let last = performance.now();
 function frame(now: number) {
   const gap = Math.max(0, now - last), dt = Math.min(0.1, gap / 1000), time = now / 1000;
   last = now;
+  if (stage.lost) return;
   if (resized) {
     resized = false;
     auto.wait(1000);

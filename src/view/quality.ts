@@ -77,7 +77,7 @@ export class Auto {
   private fall: { level: number; steps: number; gap: number } | null = null;
 
   constructor(public level: number, private best: number, private see: () => Screen, private changed: () => void) {
-    this.level = Math.min(LEVELS.length - 1, Math.max(best, level));
+    this.level = Math.min(LEVELS.length - 1, Math.max(best, Math.round(level)));
     this.wait(2500); // the page is still loading
   }
   get look() { return lookOf(this.level, this.see(), this.steps); }

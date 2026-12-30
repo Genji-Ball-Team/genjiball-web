@@ -2,7 +2,7 @@
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import "@genji-ball-team/ui/field.js";
 import { DEFAULTS, PRESETS, SETTINGS, presetOf, presetRules, radiusOf, type Choice, type Preset, type RuleName, type Slider } from "../sim/rules.ts";
-import { keep, type Picks } from "./menu.ts";
+import { flip, keep, type Picks } from "./menu.ts";
 import { Panel } from "./panel.ts";
 
 const CUSTOM = "Custom";
@@ -32,6 +32,7 @@ export class RulesPanel {
 
   private set(name: RuleName, value: unknown) {
     Object.assign(this.picks.rules, { [name]: value });
+    if (name === "bubble" && value && !this.picks.bubble) flip("bubble"); // it was switched off in the settings
     this.changed();
   }
   private changed() {

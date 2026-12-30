@@ -14,7 +14,8 @@ export class Graphics {
   private custom = Object.assign(document.createElement("button"), { value: "custom", textContent: "Custom" });
 
   constructor(private picks: Picks, private auto: Auto, private use: (look: Look) => void) {
-    if (picks.quality !== "auto" && picks.quality !== "custom" && !(picks.quality in PRESETS)) picks.quality = "auto";
+    if (picks.quality !== "auto" && picks.quality !== "custom" && !Object.hasOwn(PRESETS, picks.quality)) picks.quality = "auto";
+    picks.resolution = Math.min(+this.resolution.max, Math.max(+this.resolution.min, picks.resolution));
     this.quality.addEventListener("change", () => this.pick(this.quality.value as Quality));
     this.resolution.addEventListener("input", () => this.change({ resolution: this.resolution.valueAsNumber }));
     for (const name of SWITCHES) $<HTMLInputElement>(name).addEventListener("change", (e) => this.change({ [name]: (e.target as HTMLInputElement).checked }));

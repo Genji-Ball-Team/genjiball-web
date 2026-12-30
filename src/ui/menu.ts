@@ -14,7 +14,7 @@ export interface Picks extends Choice {
   /** Horizontal field of view in degrees, and metres from the camera to you in third person. */
   fov: number; distance: number;
   first: boolean;
-  /** What helps you see: the middle's bubble, the ring under who you aim at, the ball's mark on the floor. */
+  /** The bubble in the middle, and what helps you see: the ring under who you aim at, the ball's mark on the floor. */
   bubble: boolean; aims: boolean; marks: boolean;
   shake: boolean;
   /** Percent. */

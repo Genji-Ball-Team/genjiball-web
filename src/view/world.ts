@@ -273,12 +273,18 @@ export function createWorld(renderer: WebGLRenderer, scene: Scene, shadows: numb
   moon.position.copy(MOON).multiplyScalar(50);
   scene.add(key, moon, new HemisphereLight(C.soft, C.raised, 0.9));
   scene.fog = new Fog(new Color(0.0125, 0.0245, 0.0265), 14, 110);
-  scene.environment = surroundings(renderer);
+  const mirror = () => {
+    scene.environment?.dispose();
+    scene.environment = surroundings(renderer);
+  };
+  mirror();
   scene.environmentIntensity = 0.55;
 
   const { uniforms } = water.material;
   return {
     arena,
+    /** What shiny things mirror was only on the graphics chip. */
+    mirror,
     /** What the rules change about the place. The menu only shows the middle. */
     arrange(rules: Rules, playing: boolean) {
       circle.value = circleOf(rules);
