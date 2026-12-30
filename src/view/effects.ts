@@ -165,6 +165,12 @@ export class Effects {
     if (this.spots.count) this.spots.instanceMatrix.needsUpdate = true;
   }
 
+  /** Nothing is going on any more. */
+  clear() {
+    for (const s of this.shorts) s.left = 0;
+    for (const s of this.sparks) if (s.left > 0) s.left = 0;
+  }
+
   private fly(dt: number) {
     this.flying = 0;
     for (let i = 0; i < SPARKS; i++) {

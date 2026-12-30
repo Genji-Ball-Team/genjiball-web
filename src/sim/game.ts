@@ -18,14 +18,27 @@ const DUEL_SPOT: Vec = [15, 0, 0], DUEL_ROOT = 1.5;
 
 export interface Buttons { deflect: boolean; dash: boolean }
 export type Input = Wish & Buttons & { /** The ability's key is down. */ power?: boolean };
-export type GameEvent =
+export type GameEvent<P = Player> =
   | { kind: "round" | "duel" | "spawn" }
-  | { kind: "deflect" | "dash" | "swing"; player: Player; at: Vec }
+  | { kind: "deflect" | "dash" | "swing"; player: P; at: Vec }
   | { kind: "bounce"; at: Vec }
   | { kind: "skim"; at: Vec }
-  | { kind: "pad" | "power" | "sleep"; player: Player; at: Vec }
-  | { kind: "out"; player: Player; by: Player | null; at: Vec }
-  | { kind: "won"; player: Player };
+  | { kind: "pad" | "power" | "sleep"; player: P; at: Vec }
+  | { kind: "out"; player: P; by: P | null; at: Vec }
+  | { kind: "won"; player: P };
+
+/** Who a deflect by `me` goes to: the one closest to where they look. */
+export function aimedAt<P extends { alive: boolean; body: { at: Vec } }>(players: readonly P[], me: P, facing: Vec) {
+  let best: P | null = null, least = Infinity;
+  for (const p of players) {
+    if (!p.alive || p === me) continue;
+    const off = angle(facing, sub(p.body.at, me.body.at));
+    if (best && !(off < least)) continue;
+    best = p;
+    least = off;
+  }
+  return best;
+}
 
 export class Player {
   readonly abilities: Abilities;
@@ -93,18 +106,7 @@ export class Game {
   private somewhere = () => add(CENTRE, [this.random.int(-10, 10), 8, this.random.int(-10, 10)]);
   get living() { return this.players.filter((p) => p.alive); }
   others = (me: Player) => this.players.filter((p) => p.alive && p !== me);
-  /** Who a deflect by `me` goes to: the one closest to where they look. */
-  aimedAt(me: Player, facing = me.body.facing) {
-    let best: Player | null = null, least = Infinity;
-    for (const p of this.players) {
-      if (!p.alive || p === me) continue;
-      const off = angle(facing, sub(p.body.at, me.body.at));
-      if (best && !(off < least)) continue;
-      best = p;
-      least = off;
-    }
-    return best;
-  }
+  aimedAt = (me: Player, facing = me.body.facing) => aimedAt(this.players, me, facing);
 
   step(input: Input | null) {
     this.tick++;

@@ -25,6 +25,13 @@ Local only: no remote, no push, no publishing, no deploy unless the user asks.
   rounds could stall for minutes; and a preset sets every rule, where v1.3.3 keeps some of the host's own.
 - **Settings**: `ui/menu.ts` holds every choice, with its default, and remembers it. A new slider or switch needs its input in
   `index.html`, a line there and its effect in the callback in `main.ts`. Keys are in `src/keys.ts`; nothing else names one.
+- **Replays** (`src/replay/`): `tape.ts` writes down every tick of the last 15 seconds (numbers, not a video, so it costs next to
+  nothing while you play) and gives it back as a `Film`, which `view/show.ts` draws like a game: it only knows `Played`. Something
+  new that `Show` reads from a game has to go on the tape too. `video.ts` films the canvas while the replay plays.
+- **Links** (`ui/link.ts`): the bots, starting speed and every changed rule after the `#`. Renaming a rule breaks old links.
+  The dev address is http, where browsers have no clipboard API: `copy` has the old way as well.
+- **The HUD** (`ui/layout.ts`, `ui/editor.ts`): style.css has the usual places, a moved part gets inline styles instead. Fingers have
+  their own layouts, upright and sideways. A new part needs its line in `PARTS`. The crosshair is in `ui/crosshair.ts`.
 - **The bots** follow the rules of v1.3.3's own bot. Never show a name for them, only "bots". With several, rounds get
   long: they rarely miss before the ball is at its top speed.
 - **The look**: near-black, green only where it counts, the logo's cut as the motif. You are green, bots are grey, orange

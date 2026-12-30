@@ -2,6 +2,9 @@
 export class Sound {
   private ctx?: AudioContext;
   private master!: GainNode;
+  /** How loud all of it is for you. */
+  private loud!: GainNode;
+  private mixed!: AudioNode;
   private hum!: { tone: OscillatorNode; gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode };
   private noise!: AudioBuffer;
   on = true;
@@ -14,9 +17,10 @@ export class Sound {
   start() {
     if (this.ctx) return void this.ctx.resume();
     const ctx = (this.ctx = new AudioContext());
-    this.master = ctx.createGain();
-    const limit = ctx.createDynamicsCompressor();
-    this.master.connect(limit).connect(ctx.destination);
+    this.master = new GainNode(ctx, { gain: 0.7 });
+    this.loud = ctx.createGain();
+    this.mixed = ctx.createDynamicsCompressor();
+    this.master.connect(this.mixed).connect(this.loud).connect(ctx.destination);
     this.setOn(this.on);
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -30,8 +34,16 @@ export class Sound {
   }
   setOn(on: boolean) {
     this.on = on;
-    if (this.ctx) this.master.gain.setTargetAtTime(on ? 0.7 * this.volume : 0, this.ctx.currentTime, 0.02);
+    if (this.ctx) this.loud.gain.setTargetAtTime(on ? this.volume : 0, this.ctx.currentTime, 0.02);
   }
+  /** The sound for a video, at full volume whatever is set here. */
+  tap() {
+    if (!this.ctx) return null;
+    this.film ??= this.ctx.createMediaStreamDestination();
+    this.mixed.connect(this.film);
+    return this.film.stream;
+  }
+  private film?: MediaStreamAudioDestinationNode;
   /** The ball: louder when close, higher when fast. `side` is -1 (left) to 1. */
   ball(metres: number | null, speed = 0, side = 0) {
     if (!this.ctx) return;

@@ -1,7 +1,7 @@
 // Draws a game: moves everything between the last two ticks and plays what happened.
 import { CanvasTexture, Color, Mesh, MeshBasicMaterial, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type PerspectiveCamera, type Scene } from "three";
 import { ISLAND } from "../sim/ball.ts";
-import { type Game, type GameEvent, type Player } from "../sim/game.ts";
+import { aimedAt, type GameEvent } from "../sim/game.ts";
 import { TICK, type Vec } from "../sim/math.ts";
 import type { Sound } from "../sound.ts";
 import { BallView } from "./ball.ts";
@@ -15,6 +15,23 @@ const FLOAT = -0.14;
 const TELEPORT = 9;
 const v3 = (v: Vec) => new Vector3(...v);
 const ballAt = new Vector3(), ballSpeed = new Vector3();
+/** What is drawn of a game: a running one, or a replay (replay/tape.ts). */
+export interface Actor {
+  readonly id: number;
+  alive: boolean;
+  readonly body: { at: Vec; velocity: Vec; facing: Vec; grounded: boolean; crouching: boolean; readonly dashing: boolean };
+  readonly abilities: { readonly down: boolean; readonly times: { readonly deflect: number } };
+}
+export interface Played {
+  readonly players: readonly Actor[];
+  readonly you: Actor;
+  target: Actor | null;
+  ball: { at: Vec } | null;
+  speed: number;
+  counting: boolean;
+  countdown: number;
+  events: GameEvent<Actor>[];
+}
 interface Shown { fighter: Fighter; from: Vector3; to: Vector3; swing: number; ripple: number; motion: Motion }
 
 export class Show {
@@ -24,7 +41,7 @@ export class Show {
   shake = 0;
   /** A ring under who your deflect would go to. */
   aims = true;
-  private shown = new Map<Player, Shown>();
+  private shown = new Map<Actor, Shown>();
   private ballFrom: Vector3 | null = null;
   private ballTo: Vector3 | null = null;
   private count = new Countdown();
@@ -38,11 +55,25 @@ export class Show {
     scene.add(this.count.sprite, this.chased, this.aimed);
   }
 
-  open(game: Game) {
+  /** Takes the game away without ending it, to show something else. The function brings it back. */
+  aside() {
+    const { shown, ballFrom, ballTo } = this, trail = this.ball.trail;
+    for (const { fighter } of shown.values()) this.scene.remove(fighter.group);
+    this.shown = new Map();
+    this.close();
+    return () => {
+      this.close();
+      for (const { fighter } of shown.values()) this.scene.add(fighter.group);
+      Object.assign(this, { shown, ballFrom, ballTo });
+      this.ball.trail = trail;
+    };
+  }
+  open(game: Played) {
     this.close();
     for (const p of game.players) {
       const fighter = new Fighter(p === game.you), at = v3(p.body.at);
       this.scene.add(fighter.group);
+      fighter.group.visible = p.alive; // out before we came: nothing to see
       this.shown.set(p, {
         fighter, from: at.clone(), to: at, swing: -1, ripple: 0,
         motion: { at: at.clone(), velocity: new Vector3(), facing: new Vector3(), grounded: false, crouching: false, dashing: false, down: false, deflect: -1, chased: false },
@@ -58,10 +89,12 @@ export class Show {
     this.ballFrom = this.ballTo = null;
     this.count.sprite.visible = this.chased.visible = this.aimed.visible = false;
     this.ball.update(null, new Vector3(), false, undefined as never, 0, 1);
+    this.effects.clear();
+    this.shake = 0;
   }
 
   /** Right after a tick. `ear` is where sounds are heard. */
-  ticked(game: Game, ear: Vector3) {
+  ticked(game: Played, ear: Vector3) {
     for (const [p, s] of this.shown) {
       s.from.copy(s.to);
       s.to.set(...p.body.at);
@@ -78,7 +111,7 @@ export class Show {
     }
   }
 
-  private play(e: GameEvent, game: Game, ear: Vector3) {
+  private play(e: GameEvent<Actor>, game: Played, ear: Vector3) {
     const at = "at" in e ? v3(e.at) : new Vector3(), near = Math.min(1, 1.4 / (1 + ear.distanceTo(at) / 14));
     if (e.kind === "deflect") {
       const yours = e.player === game.you, tint = colour(yours ? "green" : "fg", 1.6);
@@ -127,12 +160,13 @@ export class Show {
   }
 
   /** `part` is how far we are between the last two ticks. */
-  draw(game: Game, part: number, camera: PerspectiveCamera, time: number, dt: number, facing: Vec | null) {
+  draw(game: Played, part: number, camera: PerspectiveCamera, time: number, dt: number, facing: Vec | null) {
     const { you, target } = game;
     for (const [p, s] of this.shown) {
       const m = s.motion;
       if (p.alive) {
         s.fighter.rise();
+        s.fighter.group.visible = true;
         m.at.lerpVectors(s.from, s.to, part);
       }
       m.velocity.set(...p.body.velocity);
@@ -162,14 +196,14 @@ export class Show {
     const chased = target?.alive ? this.shown.get(target) : undefined;
     this.chased.visible = !!chased;
     if (chased) this.chased.position.copy(chased.motion.at).setY(ground(chased.motion.at));
-    const next = this.aims && facing && you.alive ? game.aimedAt(you, facing) : null, aimed = next && this.shown.get(next);
+    const next = this.aims && facing && you.alive ? aimedAt(game.players, you, facing) : null, aimed = next && this.shown.get(next);
     this.aimed.visible = !!aimed;
     if (aimed) this.aimed.position.copy(aimed.motion.at).setY(ground(aimed.motion.at) + 0.005);
     this.count.show(game.ball || !game.counting ? 0 : Math.ceil(game.countdown), target === you, camera);
     this.shake = Math.max(0, this.shake - dt * 3.2);
     this.effects.update(camera, dt);
   }
-  fighterOf = (p: Player) => this.shown.get(p)!;
+  fighterOf = (p: Actor) => this.shown.get(p)!;
 }
 
 /** What someone there stands or floats on. */

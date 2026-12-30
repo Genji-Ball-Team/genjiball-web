@@ -9,6 +9,12 @@ const TOUCH_TURN = 0.3; // degrees per pixel
 const STEEPEST = 89;
 const RAD = Math.PI / 180;
 
+/** The way these degrees look. */
+export function facingOf(yaw: number, pitch: number): Vec {
+  const c = Math.cos(pitch * RAD);
+  return [Math.sin(yaw * RAD) * c, Math.sin(pitch * RAD), Math.cos(yaw * RAD) * c];
+}
+
 export class Input {
   yaw = 0;
   pitch = 0;
@@ -89,10 +95,7 @@ export class Input {
     this.yaw = Math.atan2(x, z) / RAD;
     this.pitch = Math.asin(clamp(y, -1, 1)) / RAD;
   }
-  get facing(): Vec {
-    const c = Math.cos(this.pitch * RAD);
-    return [Math.sin(this.yaw * RAD) * c, Math.sin(this.pitch * RAD), Math.cos(this.yaw * RAD) * c];
-  }
+  get facing() { return facingOf(this.yaw, this.pitch); }
   private look(x: number, y: number, degrees: number) {
     this.yaw -= x * degrees;
     this.pitch = clamp(this.pitch - (this.invert ? -y : y) * degrees, -STEEPEST, STEEPEST);

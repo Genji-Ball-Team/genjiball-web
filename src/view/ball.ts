@@ -109,6 +109,10 @@ export class BallView {
   /** It marks the floor below it. */
   marks = true;
 
+  /** The tail so far, to go on with it after something else was shown. */
+  get trail() { return { path: this.path, seen: this.seen, ring: this.ring }; }
+  set trail(trail) { Object.assign(this, trail); }
+
   get at() { return this.group.visible ? this.group.position : null; }
 
   update(at: Vector3 | null, velocity: Vector3, onYou: boolean, camera: Camera, time: number, dt: number) {

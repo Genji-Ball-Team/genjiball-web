@@ -1,7 +1,7 @@
 // Which keys and mouse buttons do what. Every action has up to two, and one key does one thing.
 export const ACTIONS = {
   deflect: "Deflect", dash: "Dash", jump: "Jump", crouch: "Crouch",
-  forward: "Forward", back: "Back", left: "Left", right: "Right", power: "Ability", view: "First or third person", full: "Full screen",
+  forward: "Forward", back: "Back", left: "Left", right: "Right", power: "Ability", view: "First or third person", replay: "Replay", full: "Full screen",
 } as const;
 export type Action = keyof typeof ACTIONS;
 export type Keys = Record<Action, string[]>;
@@ -9,7 +9,7 @@ export const SLOTS = 2;
 export const DEFAULTS: Keys = {
   deflect: ["KeyE", "mouse2"], dash: ["ShiftLeft", "mouse0"], jump: ["Space"], crouch: ["ControlLeft", "KeyC"],
   forward: ["KeyW", "ArrowUp"], back: ["KeyS", "ArrowDown"], left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"],
-  power: ["KeyQ"], view: ["KeyR"], full: ["KeyF"],
+  power: ["KeyQ"], view: ["KeyR"], replay: ["KeyV"], full: ["KeyF"],
 };
 const all = Object.keys(ACTIONS) as Action[];
 export const defaults = (): Keys => structuredClone(DEFAULTS);

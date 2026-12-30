@@ -25,6 +25,17 @@ export class Hud {
     $("power").hidden = kind === "none";
     $("power").querySelector("b")!.textContent = POWERS[kind];
   }
+  /** Something of everything, to see where it goes. */
+  sample(rate: boolean) {
+    this.alive.replaceChildren(...["", "target", "", "out"].map((className) => Object.assign(document.createElement("i"), { className })));
+    this.hud.classList.remove("watching");
+    this.speed.classList.remove("yours");
+    this.text(this.speed, "128");
+    this.text($("score"), "Won 2 of 5 rounds");
+    this.text(this.frames, rate ? "144 fps" : "");
+    this.message.textContent = "You won the round";
+    this.arrow.style.visibility = "hidden";
+  }
   say(text: string, seconds = 1.8) {
     this.message.textContent = text;
     this.message.classList.add("on");

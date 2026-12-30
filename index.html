@@ -29,6 +29,7 @@
         <gb-button class="open-settings">Settings</gb-button>
       </div>
       <p class="note" role="status"></p>
+      <p id="from-link" role="status" hidden>Set up by a link. <button type="button" id="undo-link">Undo</button></p>
       <dl class="keys mouse">
         <div><dt>Deflect</dt><dd data-keys="deflect"></dd></div>
         <div><dt>Dash</dt><dd data-keys="dash"></dd></div>
@@ -37,6 +38,7 @@
         <div><dt>Crouch</dt><dd data-keys="crouch"></dd></div>
         <div id="ability-key" hidden><dt>Ability</dt><dd data-keys="power"></dd></div>
         <div><dt>First or third person</dt><dd data-keys="view"></dd></div>
+        <div><dt>Replay</dt><dd data-keys="replay"></dd></div>
         <div class="full"><dt>Full screen</dt><dd data-keys="full"></dd></div>
       </dl>
     </form>
@@ -50,7 +52,10 @@
       </dl>
       <gb-button variant="primary" id="resume">Resume</gb-button>
       <p class="note" role="status"></p>
-      <gb-button id="leave">Back to menu</gb-button>
+      <div class="pair">
+        <gb-button id="open-replay">Replay</gb-button>
+        <gb-button id="leave">Back to menu</gb-button>
+      </div>
       <div class="pair">
         <gb-button variant="ghost" class="open-settings">Settings</gb-button>
         <gb-button variant="ghost" id="sound"></gb-button>
@@ -60,7 +65,7 @@
     <section id="settings" class="side panel" aria-labelledby="settings-title">
       <h1 id="settings-title">Settings</h1>
       <gb-segmented label="Settings" class="tabs" value="game">
-        <button value="game">Game</button><button value="controls">Controls</button><button value="graphics">Graphics</button><button value="sound">Sound</button>
+        <button value="game">Game</button><button value="controls">Controls</button><button value="hud">HUD</button><button value="graphics">Graphics</button><button value="sound">Sound</button>
       </gb-segmented>
       <div data-tab="game">
         <div class="switches">
@@ -93,6 +98,10 @@
         </div>
         <div id="bindings" class="mouse"></div>
         <gb-button id="reset-keys" class="mouse">Reset keys</gb-button>
+      </div>
+      <div data-tab="hud" hidden>
+        <gb-button id="edit-open">Move the HUD</gb-button>
+        <div id="aim-preview" aria-hidden="true"><i></i><i></i></div>
       </div>
       <div data-tab="graphics" hidden>
         <gb-segmented label="Quality" id="quality">
@@ -133,14 +142,12 @@
       <div data-tab="Arena" hidden></div>
       <div data-tab="Players" hidden></div>
       <div data-tab="Rounds" hidden></div>
-      <gb-button class="back">Back</gb-button>
+      <div class="ends"><gb-button id="copy-link">Copy link</gb-button><gb-button class="back">Back</gb-button></div>
     </section>
 
     <div id="hud">
-      <div class="top">
-        <div id="alive" role="img"></div>
-        <output id="ball-speed" class="gb-num"></output>
-      </div>
+      <div id="alive" role="img"></div>
+      <output id="ball-speed" class="gb-num"></output>
       <p id="score"></p>
       <output id="frames" class="gb-num"></output>
       <p id="message" role="status"></p>
@@ -151,12 +158,32 @@
         <div id="dash" class="ability"><i></i><b>Dash</b><kbd class="mouse" data-key="dash"></kbd></div>
         <div id="deflect" class="ability"><i></i><b>Deflect</b><kbd class="mouse" data-key="deflect"></kbd></div>
       </div>
-      <div id="out"><gb-button id="skip">Next round</gb-button><kbd class="mouse" data-key="jump"></kbd></div>
+      <div id="out"><gb-button id="skip">Next round</gb-button><kbd class="mouse" data-key="jump"></kbd><gb-button id="again">Replay</gb-button><kbd class="mouse" data-key="replay"></kbd></div>
     </div>
     <div id="touch">
       <div id="stick"><i></i></div>
       <button type="button" id="touch-jump">Jump</button>
       <button type="button" id="touch-pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg></button>
     </div>
+
+    <section id="replay" aria-label="Replay">
+      <div id="replay-line">
+        <input id="replay-from" type="range" min="0" step="1" aria-label="Start" />
+        <input id="replay-to" type="range" min="0" step="1" aria-label="End" />
+      </div>
+      <gb-segmented label="View" id="replay-view" value="you"><button value="you">You</button><button value="ball">Ball</button><button value="arena">Arena</button></gb-segmented>
+      <output id="replay-long" class="gb-num"></output>
+      <gb-button variant="primary" id="replay-save">Save video</gb-button>
+      <gb-button id="replay-back">Back</gb-button>
+    </section>
+
+    <section id="edit" aria-label="HUD">
+      <i id="edit-x" hidden></i><i id="edit-y" hidden></i>
+      <div id="edit-boxes"></div>
+      <div id="edit-bar">
+        <h2 id="edit-name"></h2>
+        <div class="pair"><gb-button id="edit-reset">Reset all</gb-button><gb-button variant="primary" id="edit-done">Done</gb-button></div>
+      </div>
+    </section>
   </body>
 </html>

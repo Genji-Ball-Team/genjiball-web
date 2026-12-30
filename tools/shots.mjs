@@ -102,7 +102,7 @@ const scenes = {
     check(!(await shown()), "no bubble behind the menu");
     await page.click("#menu .open-settings");
     check(await shown(), "the bubble is on from the start");
-    for (const tab of ["controls", "graphics", "sound", "game"]) { await page.click(`#settings .tabs [value=${tab}]`); await wait(page, 200); await shot(`settings-${tab}`); }
+    for (const tab of ["controls", "hud", "graphics", "sound", "game"]) { await page.click(`#settings .tabs [value=${tab}]`); await wait(page, 200); await shot(`settings-${tab}`); }
     await page.click("#bubble"); check(!(await shown()), "the switch hides the bubble");
     if (mouse) {
       await page.click("#settings .tabs [value=controls]");
@@ -231,6 +231,108 @@ const scenes = {
       }
     }
   },
+  // a link carries the whole setup to someone else, and can be undone
+  link: async (page, shot) => {
+    const check = (ok, what) => { if (!ok) throw new Error(`link: ${what}`); };
+    const picks = () => page.evaluate(() => { const { bots, speed, rules, bubble } = window.gb.picks; return JSON.stringify({ bots, speed, rules, bubble }); });
+    const mine = await picks();
+    await page.fill("#bots", "7"); await page.fill("#speed", "90");
+    await page.click("#menu .open-rules"); await page.selectOption("#preset", "Rapid"); await page.click("#rules .tabs [value=Arena]"); await page.fill("#rule-bubble", "6");
+    await page.evaluate(() => { document.addEventListener("copy", () => (window.copied = String(document.activeElement.value))); if (navigator.clipboard) navigator.clipboard.writeText = async (t) => { window.copied = t; }; });
+    await page.click("#copy-link"); check((await page.textContent("#copy-link")) === "Copied", "it says so"); await shot("link-copied");
+    const link = await page.evaluate(() => window.copied), sent = await picks();
+    check(link.includes("motion=rapid") && link.includes("bubble=6"), `the link has the rules: ${link}`);
+    await page.click("#rules .back");
+    // someone else, with other rules and the bubble switched off
+    const other = await (await browser.newContext({ viewport: page.viewportSize(), hasTouch: true })).newPage(), theirs = other.evaluate.bind(other);
+    await other.goto(URL_); await other.waitForSelector("body[data-ready]"); await theirs(() => { localStorage.setItem("genjiball-web", JSON.stringify({ bots: 2, speed: 60, bubble: false })); });
+    await other.goto("about:blank"); await other.goto(link); await other.waitForSelector("body[data-ready]"); await wait(other, 900);
+    const got = () => theirs(() => { const { bots, speed, rules, bubble } = window.gb.picks; return JSON.stringify({ bots, speed, rules, bubble }); });
+    check((await got()) === sent, `they get the same: ${await got()}`); check(!(await theirs(() => location.hash)), "the # is gone");
+    await other.screenshot({ path: "shots/link-opened.png" });
+    await other.click("#undo-link"); check(JSON.parse(await got()).bots === 2 && JSON.parse(await got()).bubble === false && !(await other.isVisible("#from-link")), "Undo brings theirs back");
+    await theirs((to) => { location.hash = to.split("#")[1]; }, link); await wait(other, 200); check((await got()) === sent, "a link in a page that is open works too");
+    await other.context().close(); check((await picks()) !== mine, "yours stay as you set them");
+  },
+  // every shape is on screen as picked, and kept
+  crosshair: async (page, shot) => {
+    const check = (ok, what) => { if (!ok) throw new Error(`crosshair: ${what}`); };
+    await page.click("#menu .open-settings"); await page.click("#settings .tabs [value=hud]"); await wait(page, 150); await shot("crosshair-dot");
+    for (const shape of ["circle", "cross"]) { await page.click(`#settings [data-tab=hud] [value=${shape}]`); await page.fill("#crosshair-size", "9"); await wait(page, 100); await shot(`crosshair-${shape}`); }
+    await page.click('.colours [title="Cyan"]'); await page.fill("#crosshair-thickness", "3"); await wait(page, 100); await shot("crosshair-cyan");
+    await page.reload(); await page.waitForSelector("body[data-ready]");
+    await page.click("#play"); await page.waitForFunction(() => window.gb.game); await wait(page, 500);
+    const now = await page.evaluate(() => { const r = document.querySelector("#aim svg").getBoundingClientRect(), h = document.getElementById("hud").getBoundingClientRect(); return [document.querySelectorAll("#aim g:last-child rect").length, Math.abs(r.x + r.width / 2 - innerWidth / 2), Math.abs(r.y + r.height / 2 - h.y - h.height / 2)]; });
+    check(now[0] === 4 && now[1] < 1 && now[2] < 1, `the cross is in the middle: ${now}`); await shot("crosshair-play");
+  },
+  // drag, resize, hide, with keys, on another size of screen, and all of it back
+  hud: async (page, shot) => {
+    const check = (ok, what) => { if (!ok) throw new Error(`hud: ${what}`); };
+    const touch = await page.evaluate(() => document.body.hasAttribute("data-touch"));
+    const rect = (id) => page.evaluate((i) => { const r = document.getElementById(i).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: r.width, height: r.height }; }, id);
+    const { width, height } = page.viewportSize(), near = (a, b, far = 3) => Math.abs(a - b) <= far;
+    const drag = async (id, to, corner = false) => {
+      const from = await rect(id), at = corner ? { x: from.x + from.width / 2 + 5, y: from.y + from.height / 2 + 5 } : from;
+      await page.evaluate(([a, b]) => {
+        const box = document.elementFromPoint(a.x, a.y), p = (type, { x, y }) => box.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y }));
+        const root = box?.closest(".box"); if (!root) throw new Error(`no box at ${a.x} ${a.y}`); root.setPointerCapture = () => {};
+        p("pointerdown", a); p("pointermove", { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); p("pointermove", b); p("pointerup", b);
+      }, [at, corner ? { x: at.x + to.x, y: at.y + to.y } : to]);
+    };
+    await page.click("#menu .open-settings"); await page.click("#settings .tabs [value=hud]"); await page.click("#edit-open"); await wait(page, 700); await shot("hud-edit");
+    const boxes = await page.evaluate(() => [...document.querySelectorAll(".box")].map((b) => { const r = b.getBoundingClientRect(); return r.width > 10 && r.height > 10 && r.x > -5 && r.right < innerWidth + 5; }));
+    check(boxes.length === (touch ? 8 : 5) && boxes.every(Boolean), `every part has a box on screen: ${boxes}`);
+    await drag("score", { x: width * 0.3, y: height * 0.8 }); check(near((await rect("score")).x, width * 0.3), "the score went along");
+    await drag("abilities", { x: width / 2 + 5, y: height * 0.86 }); check(near((await rect("abilities")).x, width / 2, 1), "it jumps to the middle");
+    await drag("abilities", { x: 24, y: 20 }, true); check(near((await rect("abilities")).x, width / 2, 1) && (await rect("abilities")).width > 180, "the corner makes it larger, round its middle");
+    await drag("ball-speed", { x: -500, y: -500 }); check((await rect("ball-speed")).x > 20, "nothing leaves the screen");
+    await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight"); check((await rect("ball-speed")).x > 36, "the arrow keys move it");
+    await page.evaluate(() => [...document.querySelectorAll(".box")].find((b) => b.ariaLabel.startsWith("Messages")).focus());
+    await page.fill("#edit-size", "60"); await page.click("#edit-bar gb-field input"); await wait(page, 200); await shot("hud-edited");
+    const set = await rect("abilities");
+    await page.click("#edit-done"); check(await page.isVisible("#edit-open"), "Done goes back to the settings"); await page.keyboard.press("Escape"); check(await page.isVisible("#play"), "and on to the menu");
+    await page.reload(); await page.waitForSelector("body[data-ready]"); await page.click("#play"); await page.waitForFunction(() => window.gb.game?.countdown < 4); await shot("hud-play");
+    const now = await rect("abilities"); check(near(now.x, set.x, 1) && near(now.y, set.y, 1) && near(now.width, set.width, 1), "it's still there in the game");
+    check(!(await page.evaluate(() => document.getElementById("message").checkVisibility())), "what's hidden is hidden");
+    check(!(await page.evaluate(() => document.getElementById("frames").textContent)), "no frame rate that nobody asked for");
+    if (touch) await page.click("#touch-pause"); else await page.evaluate(() => document.exitPointerLock());
+    await page.waitForFunction(() => document.body.dataset.screen === "paused");
+    await page.click("#paused .open-settings"); await page.click("#settings .tabs [value=hud]"); await page.click("#edit-open"); await wait(page, 200); await shot("hud-paused");
+    if (!touch) { await page.setViewportSize({ width: 1000, height: 600 }); await wait(page, 200); const r = await rect("abilities"); check(near(r.x, 500, 1) && r.y < 600, "it fits a smaller window"); await page.setViewportSize({ width, height }); }
+    await page.click("#edit-reset"); await page.keyboard.press("Escape"); check(await page.isVisible("#edit-open"), "Esc only closes the editor");
+    await page.keyboard.press("Escape"); await page.click("#resume"); await page.waitForFunction(() => document.body.dataset.screen === "play"); await wait(page, 300);
+    check((await rect("abilities")).x > width / 2 && (await page.evaluate(() => document.querySelectorAll("#alive i").length)) === 4, "all of it is back"); await shot("hud-reset");
+  },
+  // the last seconds from three sides, shorter, as a video, and on with the game as it was
+  replay: async (page, shot, device) => {
+    const check = (ok, what) => { if (!ok) throw new Error(`replay: ${what}`); };
+    const touch = await page.evaluate(() => document.body.hasAttribute("data-touch")), on = (name) => page.waitForFunction((n) => document.body.dataset.screen === n, name, { timeout: 6000 });
+    await page.evaluate(() => { window.gb.picks.rules.countdown = 1; });
+    await page.fill("#bots", "4"); await page.fill("#speed", "120"); await page.click("#play"); await page.waitForFunction(() => window.gb.game); await page.evaluate(autoplay);
+    await page.waitForFunction(() => window.gb.tape.count > 420 && window.gb.game.ball, null, { timeout: 20000 });
+    const state = () => page.evaluate(() => { const { game, show } = window.gb; return JSON.stringify([game.players.map((p) => [p.alive, ...p.body.at]), game.ball?.at, show.shown.size, [...show.shown.values()].map((s) => s.fighter.group.parent !== null)]); });
+    if (touch) { await page.click("#touch-pause"); await on("paused"); await wait(page, 100); await shot("replay-paused"); }
+    else await page.evaluate(() => { const { gb } = window; gb.input.onPress("replay"); });
+    if (touch) await page.click("#open-replay");
+    await on("replay"); const before = await state().then((s) => JSON.parse(s).slice(0, 2)); await wait(page, 1500); await shot("replay-you");
+    for (const view of ["ball", "arena"]) { await page.click(`#replay-view [value=${view}]`); await wait(page, 900); await shot(`replay-${view}`); }
+    await page.evaluate(() => { const to = document.getElementById("replay-from"); to.value = String(+to.max - 160); to.dispatchEvent(new Event("input")); });
+    const long = parseFloat(await page.textContent("#replay-long")); check(Math.abs(long - 2.56) < 0.1, `it's as long as picked: ${long}`);
+    await page.click("#replay-view [value=ball]");
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), (async () => { await page.click("#replay-save"); await wait(page, 700); await shot("replay-saving"); })()]);
+    await file.saveAs(`shots/${device}-replay${file.suggestedFilename().slice(file.suggestedFilename().lastIndexOf("."))}`); check(/^Genji Ball .*\.(mp4|webm)$/.test(file.suggestedFilename()), file.suggestedFilename());
+    check((await page.textContent("#replay-save")) === "Save video", "it can be saved again");
+    await page.click("#replay-save"); await wait(page, 200); await page.click("#replay-save"); check((await page.textContent("#replay-save")) === "Save video", "saving can be stopped");
+    await page.keyboard.press("Escape"); await on("paused"); await wait(page, 200); await shot("replay-back");
+    const after = JSON.parse(await state()); check(JSON.stringify(after.slice(0, 2)) === JSON.stringify(before) && after[2] === 5 && after[3].every(Boolean), `the game is as it was: ${JSON.stringify(after)}`);
+    const memory = () => page.evaluate(() => { const { memory, programs } = window.gb.stage.renderer.info; return [memory.textures, memory.geometries, programs.length].join(); });
+    const first = await memory(); for (let i = 0; i < 2; i++) { await page.click("#open-replay"); await on("replay"); await wait(page, 300); await page.click("#replay-back"); await on("paused"); } await wait(page, 100);
+    check((await memory()) === first, `replays leave nothing behind: ${first} / ${await memory()}`);
+    await page.click("#resume"); await on("play"); await wait(page, 600); check((await page.evaluate(() => window.gb.game.tick)) > 0, "on it goes"); await shot("replay-resumed");
+    // out: the button next to "Next round"
+    await page.evaluate(() => { window.good = false; }); await page.waitForFunction(() => !window.gb.game.you.alive, null, { timeout: 25000 }); await wait(page, 700); await shot("replay-out");
+    if (touch) { await page.click("#again"); await on("replay"); await page.evaluate(() => { const f = document.getElementById("replay-from"); f.value = String(+f.max - 110); f.dispatchEvent(new Event("input")); }); await wait(page, 2100); await shot("replay-was-out"); }
+  },
   // pads half over the edge, and ones that only work in the air
   pads: async (page, shot) => {
     for (const [name, distance, range] of [["edge", 21, 6], ["air", 12, 1]]) {
@@ -293,7 +395,7 @@ await Promise.all(Object.entries(devices).flatMap(([device, options]) => Object.
   try {
     await page.goto(URL_);
     await page.waitForSelector("body[data-ready]", { timeout: 8000 });
-    await run(page, (what) => page.screenshot({ path: `shots/${device}-${what}.png` }));
+    await run(page, (what) => page.screenshot({ path: `shots/${device}-${what}.png` }), device);
   } catch (e) { bad++; console.log(`${device} ${name}: ${e.message.slice(0, 400)}`); }
 })));
 await browser.close();

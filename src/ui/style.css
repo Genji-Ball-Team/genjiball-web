@@ -7,7 +7,7 @@ kbd {
   display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid var(--key); border-radius: var(--r-chip);
   background: var(--raised); color: var(--soft); font: var(--title-weight) 0.75rem var(--font); font-stretch: 85%; white-space: nowrap;
 }
-body:not([data-screen="menu"]) #menu, body:not([data-screen="paused"]) #paused, [data-panel] :is(#menu, #paused), body:not([data-panel="settings"]) #settings, body:not([data-panel="rules"]) #rules, body:not([data-screen="play"]) :is(#hud, #touch), body:not([data-touch]) #touch { display: none; }
+body:not([data-screen="menu"]) #menu, body:not([data-screen="paused"]) #paused, [data-panel] :is(#menu, #paused), body:not([data-panel="settings"]) #settings, body:not([data-panel="rules"]) #rules, body:not([data-screen="play"]):not([data-edit]) :is(#hud, #touch), [data-edit] .panel, body:not([data-edit]) #edit, body:not([data-screen="replay"]) #replay, body:not([data-touch]) #touch { display: none !important; }
 [data-touch] .mouse, body:not([data-touch]) .fingers { display: none !important; }
 
 /* --- menu and pause --- */
@@ -69,10 +69,27 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 .stats dt { color: var(--soft); }
 .stats dd { font-size: 1.6rem; font-weight: var(--display-weight); font-stretch: var(--display-width); font-variant-numeric: tabular-nums; }
 
+.ends { display: flex; gap: 8px; }
+#from-link { margin: 0; font-size: 0.95rem; }
+#from-link button { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* the crosshair on something dark and something light */
+#aim-preview { display: grid; grid-template-columns: 1fr 1fr; height: 92px; border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+#aim-preview i { display: grid; place-items: center; overflow: hidden; background: var(--bg); }
+#aim-preview i:last-child { background: var(--soft); }
+#settings [data-tab] > [hidden] { display: none; }
+.colours { display: flex; flex-wrap: wrap; gap: 10px; }
+.colours > * { width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-chip); background: var(--colour); cursor: pointer; }
+.colours > :is([aria-pressed="true"], .on) { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
+.colours > :focus-visible { outline: 2px solid var(--green); outline-offset: 5px; }
+.colours input { appearance: none; background: conic-gradient(#f0555a, #f3dc5a, #67d49a, #5fd8e8, #f47fb4, #f0555a); }
+.colours input::-webkit-color-swatch-wrapper { padding: 8px; }
+.colours input::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.colours input::-moz-color-swatch { border: 0; margin: 8px; border-radius: 3px; }
+
 /* --- while playing --- */
 #hud { position: fixed; inset: 3px 0 0; pointer-events: none; }
-#hud .top { position: absolute; inset: 18px 0 auto; display: grid; justify-items: center; gap: 8px; }
-#alive { display: flex; gap: 5px; }
+#alive, #ball-speed, #message { position: absolute; left: 50%; translate: -50%; }
+#alive { top: 18px; display: flex; gap: 5px; }
 #alive i { width: 16px; height: 16px; border-radius: var(--r-chip); background: var(--soft); transition: background var(--move-duration), scale var(--move-duration) var(--move-ease); }
 #alive i:first-child { background: var(--green); }
 #alive i.out { background: var(--key); scale: 0.6; }
@@ -80,16 +97,18 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 #score { position: absolute; left: 28px; bottom: 28px; font-size: 1.05rem; font-weight: var(--title-weight); font-stretch: var(--title-width); color: var(--soft); text-shadow: 0 1px 3px var(--bg); }
 #frames { position: absolute; left: 28px; top: 18px; font-size: 0.9rem; color: var(--soft); text-shadow: 0 1px 3px var(--bg); }
 #message {
-  position: absolute; inset: 22% 0 auto; text-align: center; font-size: clamp(2rem, 4.4vw, 3.4rem); font-weight: var(--display-weight); font-stretch: var(--display-width);
+  top: 22%; width: max-content; max-width: 100%; text-align: center; font-size: clamp(2rem, 4.4vw, 3.4rem); font-weight: var(--display-weight); font-stretch: var(--display-width);
   line-height: 1; opacity: 0; transition: opacity var(--move-duration); text-shadow: 0 2px 12px var(--bg);
 }
 #message.on { opacity: 1; }
-#aim { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1.5px oklch(5% 0.01 210 / 0.55); }
+#aim { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+:is(#aim, #aim-preview) svg { display: block; }
+body:not([data-edit]) :is(#hud, #touch) .gone { display: none; }
 .watching #aim { display: none; }
 .watching #message { top: 13%; }
 #arrow { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; fill: none; stroke: var(--down); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
 #ball-speed {
-  min-height: 1em; font-size: 3.2rem; font-weight: var(--display-weight); font-stretch: var(--display-width); line-height: 1;
+  top: 42px; min-height: 1em; font-size: 3.2rem; font-weight: var(--display-weight); font-stretch: var(--display-width); line-height: 1;
   text-shadow: 0 2px 10px var(--bg);
 }
 #ball-speed.yours { color: var(--down); }
@@ -109,6 +128,52 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 #out { position: absolute; inset: auto 0 34px; display: none; justify-content: center; align-items: center; gap: 10px; pointer-events: auto; }
 .watching #out { display: flex; }
 
+/* --- replay --- */
+#replay {
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); translate: -50%; box-sizing: border-box; width: min(660px, 100% - 32px); padding: 14px 16px 16px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--panel);
+}
+#replay-line { --from: 0; --to: 1; --now: 0; position: relative; flex: 1 0 100%; height: 28px; }
+/* a thumb's middle stays half its width from the ends */
+#replay-line::before, #replay-line::after { content: ""; position: absolute; top: 11px; height: 6px; border-radius: 3px; }
+#replay-line::before { inset-inline: 0; background: linear-gradient(90deg, var(--key) calc(10px + (100% - 20px) * var(--from)), var(--muted) 0 calc(10px + (100% - 20px) * var(--to)), var(--key) 0); }
+#replay-line::after { left: calc(10px + (100% - 20px) * var(--from)); width: calc((100% - 20px) * max(0, var(--now) - var(--from))); background: var(--green); }
+#replay-line input { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+#replay-line input::-webkit-slider-runnable-track { background: none; }
+#replay-line input::-moz-range-track { background: none; }
+#replay-line input::-webkit-slider-thumb { pointer-events: auto; width: 14px; margin: -7px 3px 0; border-radius: var(--r-chip); }
+#replay-line input::-moz-range-thumb { pointer-events: auto; width: 14px; border-radius: var(--r-chip); }
+@media (max-width: 500px) { #replay > gb-button { flex: 1 0 40%; } #replay > gb-button::part(button) { width: 100%; } }
+[data-filming] #replay-line input { visibility: hidden; }
+#replay-long { margin-right: auto; font-weight: var(--title-weight); font-stretch: var(--title-width); color: var(--soft); }
+
+/* --- moving the HUD --- */
+#edit { position: fixed; inset: 0; }
+#edit-boxes button { position: fixed; padding: 0; border: 1px dashed var(--muted); border-radius: var(--r-chip); background: none; cursor: move; touch-action: none; }
+#edit-boxes .on { border: 1px solid var(--green); background: oklch(from var(--green) l c h / 0.08); }
+#edit-boxes button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+#edit-boxes i { position: absolute; right: -8px; bottom: -8px; width: 14px; height: 14px; border-radius: var(--r-chip); background: var(--green); cursor: nwse-resize; }
+#edit-boxes i::after { content: ""; position: absolute; inset: -10px; }
+#edit-boxes button:not(.on) i { display: none; }
+#edit > i { position: fixed; background: var(--green); opacity: 0.6; }
+#edit-x { left: 50%; top: 0; width: 1px; height: 100%; }
+#edit-y { top: calc(50% + 1.5px); left: 0; height: 1px; width: 100%; }
+#edit > i[hidden], #edit-bar > [hidden] { display: none; }
+#edit-bar > :is(.pick, .pair) { grid-column: 1 / -1; }
+#edit-bar {
+  position: fixed; left: 50%; top: 66%; translate: -50% -50%; box-sizing: border-box; width: min(340px, 100% - 32px); padding: 16px 18px 18px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px 18px;
+  border: 1px solid var(--border); border-radius: var(--r); background: var(--panel);
+}
+#edit-bar.up { top: 34%; }
+[data-edit="busy"] #edit-bar { opacity: 0.25; pointer-events: none; }
+#edit-bar h2 { font-size: 1.3rem; font-weight: var(--display-weight); font-stretch: var(--display-width); line-height: 1; }
+#edit-bar gb-button { display: block; }
+#edit-bar gb-button::part(button) { width: 100%; }
+/* everything can be seen, what's hidden faintly */
+[data-edit] #message { opacity: 1; }
+[data-edit] :is(#hud, #touch) .gone { opacity: 0.3; }
+[data-edit] :is(#aim, #out, #arrow) { display: none; }
+
 /* --- touch --- */
 #touch { position: fixed; inset: 3px 0 0; pointer-events: none; }
 #touch > * { position: absolute; }
@@ -124,7 +189,7 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 @media (max-width: 500px) { [data-touch] #power { position: absolute; right: 0; bottom: 160px; width: 176px; height: 52px; } } /* clear of the stick */
 [data-touch] #score { left: 16px; bottom: auto; top: 16px; }
 [data-touch] #frames { left: 16px; top: 44px; }
-@media (max-width: 500px) { [data-touch] #score { left: 0; right: 0; top: 48px; text-align: center; } }
+@media (max-width: 500px) { [data-touch] #score { left: 50%; translate: -50%; top: 86px; width: max-content; } }
 [data-touch] #ball-speed { font-size: 2.4rem; }
 [data-touch] .watching ~ #touch :is(#touch-jump, #stick) { display: none; }
 
@@ -135,7 +200,7 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
   .panel [data-tab] { align-self: stretch; }
   .panel > * { grid-column: 1 / -1; }
   .panel > h1 { grid-area: 1 / 1; }
-  .panel > .back { grid-area: 1 / 2; }
+  .panel > :is(.back, .ends) { grid-area: 1 / 2; }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   /* the tabs stay where they are */
@@ -148,6 +213,7 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
   #rules [data-tab]:not([hidden]) { flex: 1; min-height: 0; }
   #rules::before { height: 100vh; background: linear-gradient(0deg, var(--bg) 80%, transparent); }
   .go { margin-bottom: 0; }
+  .ends { display: grid; grid-template-columns: 1fr 1fr; }
 }
 @media (max-height: 760px) and (min-width: 761px) {
   .side { gap: 12px; }
@@ -157,6 +223,13 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 @media (max-height: 500px) and (orientation: landscape) {
   .side { justify-content: flex-start; padding-block: 18px; box-sizing: border-box; width: max(44vw, 340px); padding-left: clamp(20px, 5vw, 60px); }
   .stats div { padding: 3px 0; }
+  #edit-bar { width: max-content; max-width: calc(100% - 32px); grid-template-columns: 100px 72px 150px auto; padding: 10px 16px; }
+  #edit-bar h2 { font-size: 1.1rem; }
+  #edit-bar { top: 44%; } /* between the messages and the buttons */
+  #edit-bar.up { top: 80%; }
+  #edit-bar > :is(.pick, .pair) { grid-column: auto; }
+  #edit-bar > .pick { grid-column: 3; row-gap: 0; }
+  #edit-bar > .pair { grid-column: 4; }
   /* Play stays on the screen */
   #menu { gap: 10px; }
   #menu h1 { font-size: 2.1rem; }
@@ -167,7 +240,9 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
   .switches { row-gap: 4px; margin: 0; }
   .panel [data-tab]:not([hidden]) { gap: 10px; }
   [data-panel] #rules { grid-template: auto auto minmax(0, 1fr) / auto 1fr auto; }
-  #rules > gb-field { grid-area: 1 / 2; }
+  /* the preset takes the title's place */
+  #rules > h1 { position: absolute; clip-path: inset(50%); }
+  #rules > gb-field { grid-area: 1 / 1 / 2 / 3; }
   #rules > gb-field .gb-field-label { position: absolute; clip-path: inset(50%); }
-  #rules > .back { grid-area: 1 / 3; }
+  #rules > .ends { grid-area: 1 / 3; }
 }

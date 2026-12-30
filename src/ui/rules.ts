@@ -1,12 +1,11 @@
 // The rules panel, made from the list in sim/rules.ts. A change counts from the next game.
-import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
-import "@genji-ball-team/ui/field.js";
-import { DEFAULTS, PRESETS, SETTINGS, presetOf, presetRules, radiusOf, type Choice, type Preset, type RuleName, type Slider } from "../sim/rules.ts";
+import { DEFAULTS, PRESETS, SETTINGS, presetOf, presetRules, radiusOf, type Choice, type Preset, type RuleName, type Rules, type Slider } from "../sim/rules.ts";
+import { copy, hashOf } from "./link.ts";
 import { flip, keep, type Picks } from "./menu.ts";
 import { Panel } from "./panel.ts";
+import { choice, make, onOff, slider } from "./parts.ts";
 
 const CUSTOM = "Custom";
-const make = <K extends keyof HTMLElementTagNameMap>(tag: K, props: object = {}): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), props);
 
 export class RulesPanel {
   readonly panel: Panel;
@@ -26,10 +25,26 @@ export class RulesPanel {
       if (this.preset.value !== CUSTOM) this.picks.rules = presetRules(this.preset.value as Preset);
       this.changed();
     });
+    const link = document.getElementById("copy-link")!, name = link.textContent;
+    let back = 0;
+    link.addEventListener("click", async () => {
+      const { bots, speed, rules, bubble } = picks;
+      const to = location.href.split("#")[0] + hashOf({ bots, speed, rules: { ...rules, bubble: bubble ? rules.bubble : 0 } });
+      if (!(await copy(to))) return void prompt("Copy this link", to);
+      link.textContent = "Copied";
+      clearTimeout(back);
+      back = window.setTimeout(() => (link.textContent = name), 1600);
+    });
     this.show();
     this.panel = new Panel("rules", turned);
   }
 
+  /** All of them at once, from a link. */
+  use(rules: Rules) {
+    this.picks.rules = rules;
+    if (rules.bubble && !this.picks.bubble) flip("bubble");
+    this.changed();
+  }
   private set(name: RuleName, value: unknown) {
     Object.assign(this.picks.rules, { [name]: value });
     if (name === "bubble" && value && !this.picks.bubble) flip("bubble"); // it was switched off in the settings
@@ -55,33 +70,19 @@ export class RulesPanel {
   }
 
   private slider({ name, label, low, high, step, unit }: Slider): [HTMLElement, () => void] {
-    const row = make("div", { className: "pick small" }), id = `rule-${name}`;
-    const output = make("output", { id: `${id}-now` }), input = make("input", { type: "range", id });
-    Object.assign(input, { min: String(low), max: String(high), step: String(step) });
-    input.addEventListener("input", () => this.set(name, input.valueAsNumber));
-    row.append(make("label", { htmlFor: id, textContent: label }), output, input);
+    const [row, show] = slider(`rule-${name}`, { label, low, high, step }, (value) => this.set(name, value));
     return [row, () => {
       const value = this.picks.rules[name] as number, shown = name === "radius" ? radiusOf(this.picks.rules) : +value.toFixed(2);
       const usual = name === "radius" && !value; // the island's own
-      input.valueAsNumber = value;
-      input.style.setProperty("--at", `${((value - low) / (high - low)) * 100}%`);
-      output.textContent = usual ? "Default" : !unit ? String(shown) : unit === "x" ? `×${shown}` : unit === "%" ? `${shown}%` : `${shown} ${unit}`;
+      show(value, usual ? "Default" : !unit ? String(shown) : unit === "x" ? `×${shown}` : unit === "%" ? `${shown}%` : `${shown} ${unit}`);
     }];
   }
   private choice({ name, label, choices }: Choice): [HTMLElement, () => void] {
-    const row = make("div", { className: "choice" }), pick = document.createElement("gb-segmented") as GbSegmented;
-    pick.setAttribute("label", label);
-    pick.append(...Object.entries(choices).map(([value, text]) => make("button", { value, textContent: text })));
-    pick.addEventListener("change", () => this.set(name, pick.value));
-    row.append(make("span", { textContent: label }), pick);
-    return [row, () => (pick.value = this.picks.rules[name] as string)];
+    const [row, show] = choice(label, choices, (value) => this.set(name, value));
+    return [row, () => show(this.picks.rules[name] as string)];
   }
   private onOff(name: RuleName, label: string): [HTMLElement, () => void] {
-    const row = document.createElement("gb-field"), input = make("input", { type: "checkbox" });
-    row.setAttribute("label", label);
-    input.setAttribute("role", "switch");
-    input.addEventListener("change", () => this.set(name, input.checked));
-    row.append(input);
-    return [row, () => (input.checked = this.picks.rules[name] as boolean)];
+    const [row, show] = onOff(label, (on) => this.set(name, on));
+    return [row, () => show(this.picks.rules[name] as boolean)];
   }
 }
