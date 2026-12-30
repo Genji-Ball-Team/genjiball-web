@@ -1,23 +1,51 @@
 // The fighter's model: one skinned mesh from tools/fighter-model.py, painted by what each part is made of. It can come apart
 // along the logo's cut: the same mesh is then drawn twice, each time leaving out the other half.
 import {
-  Bone, BufferGeometry, Color, DoubleSide, Group, Matrix4, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, Skeleton, SkinnedMesh, Sphere,
+  Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Matrix4, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, Skeleton, SkinnedMesh, Sphere,
   Vector3, Vector4, type Material,
 } from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { colour, type C } from "./theme.ts";
 
 type Side = "L" | "R";
 export type BoneName = "pelvis" | "chest" | "head" | "sword" | "clothA" | "clothB" | "sheath" | `${"shoulder" | "arm" | "fore" | "hand" | "thigh" | "shin" | "foot"}${Side}`;
 
-const loaded = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}fighter.glb`);
-let source!: SkinnedMesh;
-loaded.scene.traverse((o) => { if (o instanceof SkinnedMesh) source = o; });
-const whole = source.geometry;
-const names = source.skeleton.bones.map((b) => b.name as BoneName);
+// fighter-model.py exports just one indexed mesh, packed attributes and a flat row of bones.
+// Read those views directly instead of shipping a whole scene loader.
+interface FighterFile {
+  meshes: { primitives: { attributes: Record<string, number>; indices: number }[] }[];
+  skins: { joints: number[] }[];
+  nodes: { name: BoneName; translation: number[] }[];
+  accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number; type: string }[];
+  bufferViews: { byteOffset?: number; byteStride?: number }[];
+}
+async function loadFighter() {
+  const response = await fetch(`${import.meta.env.BASE_URL}fighter.glb`);
+  if (!response.ok) throw new Error(response.statusText);
+  const bytes = await response.arrayBuffer(), header = new DataView(bytes);
+  const length = header.getUint32(12, true), binary = 20 + length + 8;
+  const file: FighterFile = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, length)));
+  const { attributes, indices } = file.meshes[0].primitives[0];
+  function attribute(index: number, type: string, size: number) {
+    const a = file.accessors[index], view = file.bufferViews[a.bufferView];
+    const ArrayType = a.componentType === 5126 ? Float32Array : a.componentType === 5123 ? Uint16Array : a.componentType === 5121 ? Uint8Array : null;
+    if (!ArrayType || type !== a.type || view.byteStride && view.byteStride !== size * ArrayType.BYTES_PER_ELEMENT) throw new Error("Unexpected fighter layout");
+    return new BufferAttribute(new ArrayType(bytes, binary + (view.byteOffset ?? 0) + (a.byteOffset ?? 0), size * a.count), size);
+  }
+  const whole = new BufferGeometry();
+  whole.setIndex(attribute(indices, "SCALAR", 1));
+  whole.setAttribute("position", attribute(attributes.POSITION, "VEC3", 3));
+  whole.setAttribute("normal", attribute(attributes.NORMAL, "VEC3", 3));
+  whole.setAttribute("skinIndex", attribute(attributes.JOINTS_0, "VEC4", 4));
+  whole.setAttribute("skinWeight", attribute(attributes.WEIGHTS_0, "VEC4", 4));
+  whole.setAttribute("_kind", attribute(attributes._KIND, "SCALAR", 1));
+  new SkinnedMesh(whole).normalizeSkinWeights();
+  return { whole, bones: file.skins[0].joints.map((i) => file.nodes[i]) };
+}
+const { whole, bones } = await loadFighter();
+const names = bones.map((b) => b.name);
 /** Where every bone is in the model, standing straight with its arms down. */
-export const REST = Object.fromEntries(source.skeleton.bones.map((b) => [b.name, b.position.clone()])) as Record<BoneName, Vector3>;
-const inverses = source.skeleton.bones.map((b) => new Matrix4().makeTranslation(b.position.clone().negate()));
+export const REST = Object.fromEntries(bones.map((b) => [b.name, new Vector3().fromArray(b.translation)])) as Record<BoneName, Vector3>;
+const inverses = names.map((name) => new Matrix4().makeTranslation(REST[name].clone().negate()));
 /** Only the sword, the hands and the forearms: what you see of yourself in first person. */
 const arms = (() => {
   const g = new BufferGeometry(), index = whole.index!, bones = whole.attributes.skinIndex, kept: number[] = [];
