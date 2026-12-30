@@ -4,6 +4,7 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, PointLight, Quaternion, ShaderMaterial, Vector3, type Camera, type Scene,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { ISLAND } from "../sim/ball.ts";
 import { ball, core, half } from "./solids.ts";
 import { CUT_DEGREES, colour } from "./theme.ts";
@@ -17,6 +18,7 @@ const MARKED = 14;
 const RING = 1;
 const HALO = 1.7;
 const POINTS = 128;
+const [side, before, into, out, look, end] = Array.from({ length: 6 }, () => new Vector3());
 const tailLength = (speed: number) => 28 + speed * 0.1;
 
 const OUT = `
@@ -44,9 +46,9 @@ export class BallView {
 
   constructor(scene: Scene) {
     const solid = ball(RADIUS);
-    const halves = ([1, -1] as const).map((side) => new Mesh(half(solid, GAP, side), this.shell));
-    halves.forEach((m) => (m.castShadow = true));
-    this.group.add(...halves, new Mesh(core(solid, GAP, 0.86), this.inside));
+    const shell = new Mesh(mergeGeometries([half(solid, GAP, 1), half(solid, GAP, -1)]), this.shell);
+    shell.castShadow = true;
+    this.group.add(shell, new Mesh(core(solid, GAP, 0.86), this.inside));
     this.sunken = new Mesh(half(solid, 0, 1), this.sunk);
 
     const tint = { value: this.colour }, strength = { value: 1 };
@@ -169,15 +171,15 @@ export class BallView {
     path[0].copy(at);
     if (path.length < 2 || path[0].distanceTo(path[1]) > step) path.unshift(at.clone());
     const { position, place } = this.tail.geometry.attributes;
-    const side = new Vector3(), before = new Vector3(), into = new Vector3(), out = new Vector3(), look = new Vector3(), end = new Vector3();
+    before.set(0, 0, 0);
     // just after a spawn there is less of it
     let whole = 0;
     for (let i = 1; i < path.length && whole < length; i++) whole += path[i - 1].distanceTo(path[i]);
     length = Math.max(0.01, Math.min(length, whole));
-    let gone = 0, last = 0;
-    for (let i = 0; i < POINTS; i++) {
-      const n = Math.min(i, path.length - 1), p = end.copy(path[n]);
-      if (i && i === n) {
+    let gone = 0, last = 0, n = 0;
+    for (; n < POINTS && n < path.length; n++) {
+      const p = end.copy(path[n]);
+      if (n) {
         const piece = path[n - 1].distanceTo(p);
         // the last piece is cut off where the tail ends
         if (gone + piece > length) {
@@ -196,11 +198,12 @@ export class BallView {
       before.copy(side);
       const wide = RADIUS * enlarged(look.length()) * 0.85 * (1 - last) ** 0.8 * Math.max(0.05, straight * 0.5 + 0.5);
       if (side.lengthSq() > 0) side.setLength(wide);
-      position.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z);
-      position.setXYZ(i * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z);
-      place.setXY(i * 2, last, 1);
-      place.setXY(i * 2 + 1, last, -1);
+      position.setXYZ(n * 2, p.x + side.x, p.y + side.y, p.z + side.z);
+      position.setXYZ(n * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z);
+      place.setXY(n * 2, last, 1);
+      place.setXY(n * 2 + 1, last, -1);
     }
+    this.tail.geometry.setDrawRange(0, (n - 1) * 6);
     position.needsUpdate = place.needsUpdate = true;
   }
 }

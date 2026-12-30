@@ -234,6 +234,7 @@ export function createWorld(renderer: WebGLRenderer, scene: Scene, shadows: numb
   const water = new Mesh(new PlaneGeometry(2400, 2400), waterMaterial());
   water.rotation.x = -Math.PI / 2;
   water.position.y = SEA;
+  water.renderOrder = 9; // skip waves behind the island
   const island = new Group(), circle = { value: circleOf(DEFAULTS) };
   const slab = new Mesh(new BoxGeometry(ISLAND * 2, 0.7, ISLAND * 2), floorMaterial(circle));
   slab.position.y = -0.35;
@@ -257,6 +258,8 @@ export function createWorld(renderer: WebGLRenderer, scene: Scene, shadows: numb
     line.rotation.y = across * Math.PI / 2;
     island.add(line);
   }
+  island.updateMatrixWorld();
+  island.traverse((part) => { part.matrixAutoUpdate = part.matrixWorldAutoUpdate = false; });
   scene.add(sky, stars(), water, island);
   const arena = new Arena(scene);
 
