@@ -21,6 +21,8 @@ Local only: no remote, no push, no publishing, no deploy unless the user asks.
   from. The recordings only cover the defaults, so those must keep playing exactly the same. The other motions, physics,
   mobilities, waters, pads and abilities follow v1.3.3's code but were never compared with Overwatch. Left out: tournaments,
   breaks, duels, the sandbox, and "critical slash", which does nothing in v1.3.3.
+- **On purpose not like v1.3.3**: a ball that circles its target for too long goes straight at it (`ASTRAY` in `sim/game.ts`), or
+  rounds could stall for minutes; and a preset sets every rule, where v1.3.3 keeps some of the host's own.
 - **Settings**: `ui/menu.ts` holds every choice, with its default, and remembers it. A new slider or switch needs its input in
   `index.html`, a line there and its effect in the callback in `main.ts`. Keys are in `src/keys.ts`; nothing else names one.
 - **The bots** follow the rules of v1.3.3's own bot. Never show a name for them, only "bots". With several, rounds get

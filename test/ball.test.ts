@@ -35,13 +35,16 @@ test("a tick of flight lands where Overwatch's ball did", () => {
 });
 
 test("deflects happen on the same tick, and the flight after one stays with Overwatch's", () => {
-  let deflects = 0, sameTick = 0, worst = 0;
+  let deflects = 0, sameTick = 0, worst = 0, touch = 0;
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1], b = frames[i];
     if (!follows(a, b) || a.target_slot === b.target_slot) continue;
     deflects++;
     const ball = ballOf(a);
-    if (fly(ball, a.target_slot, a, b)) sameTick++;
+    if (fly(ball, a.target_slot, a, b)) {
+      sameTick++;
+      touch = Math.max(touch, dist(ball.at, b.ball_pos));
+    }
     deflectBall(ball, b.players[a.target_slot].facing);
     expect(dist(ball.dir, b.ball_dir)).toBeLessThan(1e-9);
     expect(Math.abs(ball.speed - b.ball_speed)).toBeLessThan(0.0011);
@@ -52,6 +55,7 @@ test("deflects happen on the same tick, and the flight after one stays with Over
     }
   }
   console.log(`${sameTick} of ${deflects} deflects on the same tick; whole flights stay within ${(worst * 100).toFixed(1)} cm`);
+  expect(touch).toBeLessThan(0.6); // where it is caught, against where Overwatch had it at the end of that tick
   expect(deflects).toBeGreaterThan(50);
   expect(sameTick).toBeGreaterThanOrEqual(deflects - 2);
   expect(worst).toBeLessThan(0.25);

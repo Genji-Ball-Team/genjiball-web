@@ -81,7 +81,8 @@ function turnRate(ball: Ball, rules: Rules) {
 
 /** One tick towards a target whose eye moves from `eyeFrom` to `eyeTo`. On a hit the ball stops there. */
 export function flyBall(ball: Ball, eyeFrom: Vec, eyeTo: Vec, solid = true, rules: Rules = DEFAULTS): Flight {
-  const faster = towardsSpeed(ball.speed, rules), goal = unit(sub(eyeTo, ball.at)), water = waterOf(rules);
+  let faster = towardsSpeed(ball.speed, rules);
+  const goal = unit(sub(eyeTo, ball.at)), water = waterOf(rules);
   antiGhost(ball, eyeTo, rules);
   if (isExperimental(rules)) ball.age = (ball.age ?? Infinity) + TICK;
   let heading: Vec, left = ball.speed * TICK, time = 0;
@@ -98,6 +99,7 @@ export function flyBall(ball: Ball, eyeFrom: Vec, eyeTo: Vec, solid = true, rule
   } else if (rules.engine === "legacy") {
     ball.dir = unit(add(ball.dir, mul(goal, turnRate(ball, rules) * TICK)));
     heading = ball.dir;
+    faster = Math.min(faster, rules.maxSpeed);
     left = faster * TICK * (rules.motion === "rapid" ? LEGACY_RAPID : 1);
   } else {
     const rate = turnRate(ball, rules) * (isExperimental(rules) ? homing(ball.age!, rules) : 1);
@@ -134,7 +136,10 @@ export function flyBall(ball: Ball, eyeFrom: Vec, eyeTo: Vec, solid = true, rule
       ball.dir = [...ball.dir];
       if (Math.sign(ball.dir[wall.axis]) === Math.sign(move[wall.axis])) ball.dir[wall.axis] *= -1;
       bounces.push([...ball.at]);
-      if (isExperimental(rules)) ball.age = ageAfterBounce(rules);
+      if (isExperimental(rules)) {
+        ball.age = ageAfterBounce(rules);
+        if (ball.ghost) ball.ghost = { ...ball.ghost, was: Infinity, stalled: 0 };
+      }
     }
     time += (1 - time) * wall.t;
     left *= 1 - wall.t;

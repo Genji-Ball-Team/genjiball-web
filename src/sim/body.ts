@@ -45,10 +45,18 @@ export class Body {
 
   get eye(): Vec { return [this.at[0], this.at[1] + (this.crouching ? CROUCHED_EYE : EYE), this.at[2]]; }
   get dashing() { return this.dashLeft > 0; }
+  get isRooted() { return this.rooted > 0; }
   root(seconds: number) { this.rooted = Math.max(this.rooted, ticks(seconds)); }
+  /** Ends a dash. */
   stop() {
-    this.dashMetres = 0;
+    this.dashLeft = this.dashMetres = 0;
+    this.dashWindup = false;
     this.velocity = [0, Math.min(0, this.velocity[1]), 0];
+  }
+  /** Out: nothing it was doing goes on. */
+  end() {
+    this.stop();
+    this.rooted = 0;
   }
   put(at: Vec) {
     this.at = [...at];
@@ -262,6 +270,7 @@ class Water {
       body.push([0, 1, 0], 1.5, true);
     }
     if (this.tooFar.due(Math.hypot(p[0], p[2]) > this.far)) {
+      if (body.dashing) body.stop();
       body.push(flat(inwards()), 20, false);
       body.push([0, 1, 0], 3, false);
       body.root(3);

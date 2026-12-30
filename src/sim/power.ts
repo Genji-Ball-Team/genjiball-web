@@ -50,6 +50,7 @@ export class Power {
     const eye = body.eye, move = mul(body.facing, REACH), wall = wallAt(eye, move);
     body.at = add(eye, mul(move, wall ? wall.t : 1));
     body.grounded = false;
+    me.eyeFrom = body.eye; // it passes through the ball
     return this.used(WAIT.blink);
   }
   /** You become the target, and the ball turns straight to you unless you press twice. */

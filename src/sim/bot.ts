@@ -3,6 +3,7 @@
 //  - it walks "towards the target" with a world direction read as its own left and forward;
 //  - 8 out of 9 times it deflects in a random direction;
 //  - it only deflects when the ball touches it (game.ts), so it goes down when its deflect is still locked.
+// Left out: where it looks during a "ghost dash", since v1.3.3 asks for the facing direction of a vector instead of a player.
 // It was never compared with a recording. How wide its "in view" is (VIEW) is a guess.
 import type { Wish } from "./body.ts";
 import type { Game, Player } from "./game.ts";
@@ -133,7 +134,7 @@ export class Bot {
       const busy = !!target && target !== me && (target.body.dashing || target.abilities.deflecting);
       if (--this.counterRest > 0 && !busy) return;
       this.counter = "idle";
-      if (!ball || !target || (target !== me && !busy)) return;
+      if (!ball || !target || (target !== me && !(busy && game.lastHit === me))) return;
       if (angle(ball.dir, towards(ball.at, target.body.eye)) >= 20) return;
       this.wantsDash = true;
       me.body.facing = towards(me.body.eye, ball.at);

@@ -41,7 +41,7 @@ for (const file of readdirSync(new URL("./recordings/movement/", import.meta.url
   const run = recording<Run>(`movement/${file}`);
   if (!run.label.startsWith("bot:") || run.frames.some((f, i) => i && f.server_tick !== run.frames[i - 1].server_tick + 1)) continue;
   const name = run.label.slice(4).split("_rep")[0], now = replay(run), was = best.get(name) ?? now;
-  best.set(name, { off: Math.min(was.off, now.off), flags: Math.min(was.flags, now.flags) });
+  best.set(name, now.flags < was.flags || (now.flags === was.flags && now.off < was.off) ? now : was); // one run has to be right in both
 }
 
 test("found the drills", () => expect(best.size).toBeGreaterThan(30));

@@ -1,7 +1,7 @@
 // Anti-orbit (v1.3.3, src/features/anti-orbit.opy): who keeps a slow ball circling round them for too long falls asleep.
 // The longer it goes on, the shorter it is allowed.
 import type { Ball } from "./ball.ts";
-import { dist, ticks, type Vec } from "./math.ts";
+import { Rule, dist, ticks, type Vec } from "./math.ts";
 import type { Rules } from "./rules.ts";
 
 const FEW = 0.25, MOST_PENALTY = 0.25, MOST_HEAT = 0.2; // the pressure counts up every so many seconds
@@ -12,25 +12,24 @@ export class Orbit {
   private heat = 0;
   private wait = 0;
   private state: "idle" | "looking" | "counting" | "done" = "idle";
-  private pressure = 0;
+  private presses = new Rule(FEW);
+  private cools = new Rule(0.5);
   constructor(private rules: Rules) {}
 
   reset() {
     this.near = this.penalty = this.heat = 0;
   }
   /** After every tick. True when this player has to sleep. */
-  step(eye: Vec, ball: Ball | null, chased: boolean): boolean {
+  step(eye: Vec, ball: Ball | null, chased: boolean, asleep: boolean): boolean {
     const { orbitRadius, orbitSpeed, orbitTimer, orbitMin } = this.rules;
+    if (this.cools.due(!!ball && !chased && !asleep && this.heat > 0)) this.cool();
+    const presses = this.presses.due(!!ball && chased);
     if (!ball || !chased) {
       this.state = "idle";
-      this.cool(!!ball);
       return false;
     }
     const inside = dist(ball.at, eye) < orbitRadius, orbits = inside && ball.speed < orbitSpeed;
-    if (--this.pressure <= 0) {
-      this.pressure = ticks(FEW);
-      this.press(inside);
-    }
+    if (presses) this.press(inside);
     if (this.state === "idle") this.wait = 0;
     if (this.state === "done" || --this.wait > 0) return false;
     if (this.state === "counting") {
@@ -54,9 +53,7 @@ export class Orbit {
     this.heat = Math.min(MOST_HEAT, this.heat + by * 0.2);
   }
   /** While the ball is after someone else. */
-  private cool(ballOut: boolean) {
-    if (!ballOut || !this.heat || --this.pressure > 0) return;
-    this.pressure = ticks(0.5);
+  private cool() {
     this.heat = Math.max(0, this.heat - 0.002);
     this.penalty = Math.max(0, this.penalty - 0.005);
     this.near = 0;

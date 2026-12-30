@@ -8,9 +8,12 @@ import { Bot } from "./bot.ts";
 import { DEFAULTS, type Rules } from "./rules.ts";
 import { Orbit } from "./orbit.ts";
 import { Power } from "./power.ts";
-import { Random, Rule, TICK, add, angle, sub, ticks, towards, unit, type Vec } from "./math.ts";
+import { Random, Rule, TICK, add, angle, dist, mul, sub, ticks, towards, unit, type Vec } from "./math.ts";
 
 export const MAX_BOTS = 11;
+/** A ball that circles its target goes straight at it after 30 seconds, or after 5 when it is farther away than this.
+ * v1.3.3 has nothing against it but "anti-orbit": there "Legacy+" can circle for good, and a bot can be circled for minutes. */
+const ASTRAY = { metres: 20, near: 30, far: 5 };
 const DUEL_SPOT: Vec = [15, 0, 0], DUEL_ROOT = 1.5;
 
 export interface Buttons { deflect: boolean; dash: boolean }
@@ -65,7 +68,9 @@ export class Game {
   /** The fastest ball you sent on. */
   fastest = 0;
   events: GameEvent[] = [];
-  private lastHit: Player | null = null;
+  /** Who sent this ball on last. */
+  lastHit: Player | null = null;
+  private astray = 0;
   private over = false;
   private tick = 0;
   private later: { at: number; run: () => void }[] = [];
@@ -77,7 +82,7 @@ export class Game {
     this.random = new Random(seed);
     this.speed = startSpeed;
     for (let id = 0; id <= bots; id++) {
-      const at = add(CENTRE, [this.random.int(-10, 10), 8, this.random.int(-10, 10)]);
+      const at = this.somewhere();
       const middle = towards([at[0], 0, at[2]], [0, 0, 0]);
       this.players.push(new Player(id, new Body(at, middle[0] || middle[2] ? middle : [0, 0, 1], this.rules), id > 0, this.rules));
     }
@@ -85,6 +90,7 @@ export class Game {
     this.startRound();
   }
 
+  private somewhere = () => add(CENTRE, [this.random.int(-10, 10), 8, this.random.int(-10, 10)]);
   get living() { return this.players.filter((p) => p.alive); }
   others = (me: Player) => this.players.filter((p) => p.alive && p !== me);
   /** Who a deflect by `me` goes to: the one closest to where they look. */
@@ -108,11 +114,14 @@ export class Game {
       p.eyeFrom = p.body.eye;
     }
     const { living } = this;
-    for (const p of living) this.move(p, input);
+    for (const p of this.players) {
+      if (p.alive) this.move(p, input);
+      else p.abilities.step(false, false, false); // its cooldowns go on
+    }
     keepApart(living);
     this.moveBall();
     if (this.rules.antiOrbit) for (const p of this.living) {
-      if (p.orbit.step(p.body.eye, this.ball, this.target === p)) this.putToSleep(p);
+      if (p.orbit.step(p.body.eye, this.ball, this.target === p, p.abilities.asleep)) this.putToSleep(p);
     }
     this.countDown();
     this.checkRound();
@@ -137,7 +146,7 @@ export class Game {
       p.last.deflect = input.deflect;
     }
     const down = can.down;
-    body.step(wish, can.step(body.dashing, dash && !down, deflect && !down), down);
+    body.step(wish, can.step(body.dashing, dash && !down, deflect && !down, body.isRooted), down);
     if (p.held) body.put(p.held);
     const pad = this.counting ? p.pads.step(body, !down && !!(wish.hold ?? wish.jump)) : null;
     if (pad) this.events.push({ kind: "pad", player: p, at: pad });
@@ -154,6 +163,9 @@ export class Game {
     const flight = flyBall(ball, target.eyeFrom, target.body.eye, true, this.rules);
     for (const at of flight.bounces) this.events.push({ kind: "bounce", at });
     for (const at of flight.skims) this.events.push({ kind: "skim", at });
+    this.astray += dist(ball.at, target.body.eye) > ASTRAY.metres ? 1 / ASTRAY.far : 1 / ASTRAY.near;
+    if (flight.hit) this.astray = 0;
+    if (this.astray * TICK >= 1) ball.dir = mul(towards(ball.at, target.body.eye), this.rules.motion === "astro" ? ball.speed : 1);
     if (flight.hit) this.reach(target, ball);
     this.speed = ball.speed;
   }
@@ -180,6 +192,8 @@ export class Game {
 
   private out(p: Player, ball: Ball) {
     p.alive = false;
+    p.body.end();
+    p.abilities.end();
     const by = this.lastHit !== p ? this.lastHit : null;
     by?.abilities.resetDash();
     this.events.push({ kind: "out", player: p, by, at: [...ball.at] });
@@ -192,6 +206,7 @@ export class Game {
     if (this.living.length > 1) this.pickTarget();
   }
   private removeBall() {
+    this.astray = 0;
     this.ball = this.lastHit = null;
     this.countdown = this.rules.respawn;
   }
@@ -208,6 +223,7 @@ export class Game {
 
   private putToSleep(p: Player) {
     p.abilities.sleep(this.rules.orbitSleep);
+    if (this.rules.orbitSleep && p.body.dashing) p.body.stop();
     p.body.push(add(unit(this.ball!.dir), [0, 1, 0]), 10, false);
     this.events.push({ kind: "sleep", player: p, at: [...p.body.at] });
   }
@@ -227,8 +243,9 @@ export class Game {
       for (const p of this.players) {
         p.pads.reset();
         p.orbit.reset();
+        p.abilities.resetDash();
       }
-      this.speed = this.startSpeed;
+      this.speed = Math.min(this.startSpeed, this.speed);
       this.events.push({ kind: "round" });
     });
   }
@@ -246,7 +263,10 @@ export class Game {
         this.counting = false;
         this.events.push({ kind: "won", player: winner });
         this.wait(this.rules.winPause, () => {
-          for (const p of this.players) p.alive = true;
+          for (const p of this.players) {
+            if (!p.alive && p.body.at[1] < -0.5) p.body.put(this.somewhere()); // out of the water
+            p.alive = true;
+          }
           this.startRound();
         });
       });

@@ -28,6 +28,8 @@ export class Abilities {
   private dashAsked = -1;
   private deflectAsked = -1;
   private wasDashing = false;
+  private dashFree = false; // earned back during the dash: no wait after it
+  private wakes = 0;
 
   constructor(rules: Rules = DEFAULTS) {
     this.times = timesOf(rules);
@@ -35,6 +37,7 @@ export class Abilities {
 
   get deflecting() { return this.tick < this.deflectEnd; }
   get down() { return this.tick < this.upAgain; }
+  get asleep() { return this.tick < this.wakes; }
   get locked() { return this.tick >= this.lockStart && this.tick < this.lockEnd; }
   get canDeflect() { return !this.locked && !this.down; }
   get canDash() { return this.canDeflect && this.tick >= this.dashReady; }
@@ -43,14 +46,15 @@ export class Abilities {
   get dashWait() { return Math.max(this.deflectWait, this.dashReady - this.tick); }
 
   /** Takes this tick's presses. True when a dash starts. */
-  step(dashing: boolean, dash: boolean, deflect: boolean) {
+  step(dashing: boolean, dash: boolean, deflect: boolean, rooted = false) {
     this.tick++;
-    if (this.wasDashing && !dashing) this.dashReady = this.tick - 1 + this.times.dash;
+    if (this.wasDashing && !dashing) this.dashReady = this.tick - 1 + (this.dashFree ? 0 : this.times.dash);
     this.wasDashing = dashing;
     if (dash) this.dashAsked = this.tick + EARLY;
     if (deflect) this.deflectAsked = this.tick + EARLY;
-    if (this.tick <= this.dashAsked && !dashing && this.canDash) {
+    if (this.tick <= this.dashAsked && !dashing && !rooted && this.canDash) {
       this.dashAsked = -1;
+      this.dashFree = false;
       this.deflectEnd = Math.min(this.deflectEnd, this.tick); // a dash ends the deflect, its lock still comes
       return true;
     }
@@ -66,14 +70,28 @@ export class Abilities {
   knockDown() {
     if (this.tick < this.noKnockUntil) return false;
     const { down, downAgain } = this.times;
-    this.upAgain = Math.max(this.upAgain, this.tick + down);
+    if (down) this.drop(down);
     this.noKnockUntil = this.tick + downAgain;
     return down > 0;
   }
   sleep(seconds: number) {
-    if (seconds > 0) this.upAgain = Math.max(this.upAgain, this.tick + ticks(seconds));
+    if (seconds <= 0) return;
+    this.drop(ticks(seconds));
+    this.wakes = this.upAgain;
+  }
+  /** Down for so many ticks, which ends a deflect. Its lock still comes. */
+  private drop(down: number) {
+    this.upAgain = Math.max(this.upAgain, this.tick + down);
+    this.deflectEnd = Math.min(this.deflectEnd, this.tick);
+  }
+  /** Out: nothing it was doing goes on. */
+  end() {
+    this.upAgain = this.wakes = Math.min(this.upAgain, this.tick);
+    this.deflectEnd = Math.min(this.deflectEnd, this.tick);
+    this.dashAsked = this.deflectAsked = -1;
   }
   resetDash() {
     this.dashReady = this.tick;
+    this.dashFree = true;
   }
 }
