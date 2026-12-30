@@ -18,6 +18,7 @@ export class Stage {
   private target: WebGLRenderTarget;
   private glow: Glow;
   private page = "";
+  private lens = { width: 0, height: 0, fov: 0, shift: 0, rise: 0 };
   /** The browser took the graphics chip away. Nothing can be drawn until it gives it back. */
   lost = false;
   private look: Look = { ratio: 1, smooth: true, shadows: true, glow: true };
@@ -104,12 +105,15 @@ export class Stage {
 
   render() {
     const w = innerWidth, h = innerHeight, { camera, renderer, target } = this;
-    camera.aspect = w / h;
-    // on narrow screens keep some height in view
-    camera.fov = Math.min(82, (Math.atan(Math.tan((this.fov * Math.PI) / 360) / camera.aspect) * 360) / Math.PI);
-    if (this.shift || this.rise) camera.setViewOffset(w, h, -this.shift * w, this.rise * h, w, h);
-    else camera.clearViewOffset();
-    camera.updateProjectionMatrix();
+    const { lens, fov, shift, rise } = this;
+    if (w !== lens.width || h !== lens.height || fov !== lens.fov || shift !== lens.shift || rise !== lens.rise) {
+      this.lens = { width: w, height: h, fov, shift, rise };
+      camera.aspect = w / h;
+      // on narrow screens keep some height in view
+      camera.fov = Math.min(82, (Math.atan(Math.tan((fov * Math.PI) / 360) / camera.aspect) * 360) / Math.PI);
+      if (shift || rise) camera.setViewOffset(w, h, -shift * w, rise * h, w, h);
+      else camera.clearViewOffset();
+    }
     renderer.setRenderTarget(target);
     renderer.render(this.scene, camera);
     this.glow.finish(target, this.look.glow);

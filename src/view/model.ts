@@ -2,10 +2,10 @@
 // along the logo's cut: the same mesh is then drawn twice, each time leaving out the other half.
 import {
   Bone, BufferGeometry, Color, DoubleSide, Group, Matrix4, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, Skeleton, SkinnedMesh, Sphere,
-  Vector2, Vector3, Vector4, type Material,
+  Vector3, Vector4, type Material,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { colour } from "./theme.ts";
+import { colour, type C } from "./theme.ts";
 
 type Side = "L" | "R";
 export type BoneName = "pelvis" | "chest" | "head" | "sword" | "clothA" | "clothB" | "sheath" | `${"shoulder" | "arm" | "fore" | "hand" | "thigh" | "shin" | "foot"}${Side}`;
@@ -34,12 +34,11 @@ for (const g of [whole, arms]) g.boundingSphere = new Sphere(new Vector3(0, 0.8,
 
 // In the order of the kinds in the script: suit, plate, main, cloth, light, steel, edge, wrap. A vertex has its kind as a whole
 // number, plus 10 on the sword, and how open it is to the light as the fraction.
+const tint = (name: keyof typeof C, times = 1) => `vec3(${colour(name, times).toArray().join()})`;
 const paint = (you: boolean) => [
-  colour("edge", 0.58), colour("edge", 0.95), you ? colour("green") : colour("soft", 1.12), colour(you ? "green" : "muted", you ? 0.17 : 0.3), colour("bg"),
-  colour("fg", 0.72), colour("fg", 0.9), colour("edge", 0.22),
-];
-/** Roughness and metalness. */
-const SURFACE = [[0.78, 0], [0.4, 0.4], [0.42, 0.05], [0.85, 0], [0.6, 0], [0.3, 0.6], [0.4, 0.25], [0.7, 0]].map(([r, m]) => new Vector2(r, m));
+  tint("edge", 0.58), tint("edge", 0.95), you ? tint("green") : tint("soft", 1.12), tint(you ? "green" : "muted", you ? 0.17 : 0.3), tint("bg"),
+  tint("fg", 0.72), tint("fg", 0.9), tint("edge", 0.22),
+].join();
 
 interface Half { side: { value: number }; piece: { value: Matrix4 } }
 /** Leaves out what's on the other side of the cut, moves the half as a whole, and paints the inside as the glowing cut. */
@@ -47,13 +46,17 @@ function patch(material: Material, own: object, depth = false) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, own);
     shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
-      attribute float _kind; uniform vec3 paint[8]; uniform vec2 surface[8]; uniform vec4 cut; uniform mat4 piece;
+      attribute float _kind; uniform bool player; uniform vec4 cut; uniform mat4 piece;
+      const vec3 botPaint[8] = vec3[8](${paint(false)});
+      const vec3 playerPaint[8] = vec3[8](${paint(true)});
+      // Roughness and metalness.
+      const vec2 surface[8] = vec2[8](vec2(.78,0.), vec2(.4,.4), vec2(.42,.05), vec2(.85,0.), vec2(.6,0.), vec2(.3,.6), vec2(.4,.25), vec2(.7,0.));
       varying vec3 vPaint; varying vec2 vSurface; varying float vLit; varying float vOff; varying float vShade; varying float vKeen;`)
       .replace("#include <defaultnormal_vertex>", "objectNormal = mat3(piece) * objectNormal;\n#include <defaultnormal_vertex>")
       .replace("#include <skinning_vertex>", `#include <skinning_vertex>
       int kind = int(mod(_kind, 10.));
       vShade = fract(_kind) / .98;
-      vPaint = paint[kind]; vSurface = surface[kind]; vLit = kind == 4 ? 1. : 0.; vKeen = kind == 6 ? .22 : 0.;
+      vPaint = player ? playerPaint[kind] : botPaint[kind]; vSurface = surface[kind]; vLit = kind == 4 ? 1. : 0.; vKeen = kind == 6 ? .22 : 0.;
       vOff = _kind > 9. ? 99. : dot(transformed, cut.xyz) - cut.w; // the sword stays whole
       transformed = (piece * vec4(transformed, 1.)).xyz;`);
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
@@ -97,7 +100,7 @@ export class Model {
     this.group.add(...bones);
     const skeleton = (this.skeleton = new Skeleton(bones, inverses));
     const shared = {
-      paint: { value: paint(you) }, surface: { value: SURFACE }, rim: { value: colour(you ? "green" : "soft", 0.22) },
+      player: { value: you }, rim: { value: colour(you ? "green" : "soft", 0.22) },
       glow: this.glow, cut: this.cut, burnt: this.burnt, inside: this.inside,
     };
     this.halves = [0, 1].map(() => {
