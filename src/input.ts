@@ -1,4 +1,5 @@
 // Mouse and keyboard, or fingers, to what the player wants.
+import { defaults, wheel, type Action } from "./keys.ts";
 import type { Input as Wanted } from "./sim/game.ts";
 import { clamp, type Vec } from "./sim/math.ts";
 
@@ -12,7 +13,12 @@ export class Input {
   yaw = 0;
   pitch = 0;
   sensitivity = 5;
-  onKey: (code: string) => void = () => {};
+  touchSensitivity = 1;
+  /** Up is down. */
+  invert = false;
+  keys = defaults();
+  /** An action's key was pressed, or Esc. */
+  onPress: (what: Action | "escape") => void = () => {};
   onLeave: () => void = () => {};
   private held = new Set<string>();
   private jumps = 0;
@@ -25,19 +31,36 @@ export class Input {
       this.onLeave();
     });
     document.addEventListener("mousemove", (e) => this.locked && this.look(e.movementX, e.movementY, OVERWATCH * this.sensitivity));
-    document.addEventListener("mousedown", (e) => this.locked && this.held.add(`mouse${e.button}`));
-    document.addEventListener("mouseup", (e) => this.held.delete(`mouse${e.button}`));
+    document.addEventListener("mousedown", (e) => this.locked && this.press(`mouse${e.button}`));
+    document.addEventListener("mouseup", (e) => {
+      if (this.locked) e.preventDefault(); // side buttons would go back a page
+      this.held.delete(`mouse${e.button}`);
+    });
+    document.addEventListener("wheel", (e) => {
+      const code = wheel(e);
+      if (!this.locked || !e.deltaY || this.held.has(code)) return;
+      this.press(code);
+      setTimeout(() => this.held.delete(code), 40); // a wheel has no "up": long enough for a tick to see it
+    }, { passive: true });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     addEventListener("keydown", (e) => {
       if (!this.locked) return;
       e.preventDefault();
       if (e.repeat) return;
-      this.held.add(e.code);
-      if (e.code === "Space") this.jumps++;
-      this.onKey(e.code);
+      if (e.code === "Escape") return this.onPress("escape");
+      this.press(e.code);
     });
     addEventListener("keyup", (e) => this.held.delete(e.code));
     addEventListener("blur", () => this.release());
+  }
+
+  private press(code: string) {
+    this.held.add(code);
+    for (const action of Object.keys(this.keys) as Action[]) {
+      if (!this.keys[action].includes(code)) continue;
+      if (action === "jump") this.jumps++;
+      this.onPress(action);
+    }
   }
 
   get locked() { return document.pointerLockElement === this.canvas; }
@@ -65,7 +88,7 @@ export class Input {
   }
   private look(x: number, y: number, degrees: number) {
     this.yaw -= x * degrees;
-    this.pitch = clamp(this.pitch - y * degrees, -STEEPEST, STEEPEST);
+    this.pitch = clamp(this.pitch - (this.invert ? -y : y) * degrees, -STEEPEST, STEEPEST);
   }
   private release() {
     this.held.clear();
@@ -75,17 +98,17 @@ export class Input {
 
   /** What is wanted this tick. A press of jump counts once. */
   take(): Wanted {
-    const on = (...codes: string[]) => codes.some((c) => this.held.has(c));
+    const on = (action: Action, button = "") => this.held.has(button) || this.keys[action].some((c) => this.held.has(c));
     const jump = this.jumps > 0;
     if (jump) this.jumps--;
     return {
-      left: Number(on("KeyA", "ArrowLeft")) - Number(on("KeyD", "ArrowRight")) - this.stick.x,
-      forward: Number(on("KeyW", "ArrowUp")) - Number(on("KeyS", "ArrowDown")) - this.stick.y,
+      left: Number(on("left")) - Number(on("right")) - this.stick.x,
+      forward: Number(on("forward")) - Number(on("back")) - this.stick.y,
       facing: this.facing,
-      crouch: on("ControlLeft", "ControlRight", "KeyC"),
+      crouch: on("crouch"),
       jump,
-      deflect: on("KeyE", "mouse2", "touchDeflect"),
-      dash: on("ShiftLeft", "ShiftRight", "mouse0", "touchDash"),
+      deflect: on("deflect", "touchDeflect"),
+      dash: on("dash", "touchDash"),
     };
   }
 
@@ -106,7 +129,7 @@ export class Input {
       const f = fingers.get(e.pointerId);
       if (!f) return;
       if (f.move) return steer(e.clientX - f.x, e.clientY - f.y);
-      this.look(e.clientX - f.x, e.clientY - f.y, TOUCH_TURN);
+      this.look(e.clientX - f.x, e.clientY - f.y, TOUCH_TURN * this.touchSensitivity);
       f.x = e.clientX;
       f.y = e.clientY;
     });

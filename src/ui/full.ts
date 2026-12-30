@@ -2,8 +2,6 @@
 // click or a key, so it comes back with Play and Resume.
 import { keep, type Picks } from "./menu.ts";
 
-/** Keys the browser leaves to the game in full screen, where it can: Esc then only pauses, and Ctrl + W doesn't close the tab. */
-const OURS = ["Escape", "KeyW", "KeyA", "KeyS", "KeyD", "KeyC", "KeyE", "KeyR", "KeyF", "Space", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"];
 interface Keyboard { lock?(codes: string[]): Promise<void> }
 
 export class Full {
@@ -40,7 +38,9 @@ export class Full {
     if (!this.possible || !this.picks.full || this.on) return;
     try {
       await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-      await (navigator as { keyboard?: Keyboard }).keyboard?.lock?.(OURS);
+      // where it can, the browser leaves these to the game: Esc then only pauses, and Ctrl + W doesn't close the tab
+      const ours = Object.values(this.picks.keys).flat().filter((code) => !/^(mouse|wheel)/.test(code));
+      await (navigator as { keyboard?: Keyboard }).keyboard?.lock?.(["Escape", ...ours]);
     } catch { /* not allowed now: the game works without it */ }
   }
 }

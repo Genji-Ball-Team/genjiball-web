@@ -3,7 +3,7 @@
 // -15 (sim/ball.ts), and only the sea at the bottom is drawn.
 import {
   BoxGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PlaneGeometry,
-  Scene, ShaderMaterial, SphereGeometry, Vector3, BackSide, Color, IcosahedronGeometry, BufferAttribute, BufferGeometry, DataTexture, Fog, LinearFilter, LinearMipmapLinearFilter, Points, PointsMaterial, RepeatWrapping, type WebGLRenderer,
+  Scene, ShaderMaterial, SphereGeometry, Vector3, BackSide, DoubleSide, Color, IcosahedronGeometry, BufferAttribute, BufferGeometry, DataTexture, Fog, LinearFilter, LinearMipmapLinearFilter, Points, PointsMaterial, RepeatWrapping, type WebGLRenderer,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BALL_WATER, ISLAND } from "../sim/ball.ts";
@@ -203,6 +203,30 @@ function rocks() {
   return mergeGeometries(all);
 }
 
+/** The black bubble players are pushed out of. Its rim catches the light, so it reads as a ball and not as a stain. */
+function bubble() {
+  const mesh = new Mesh(new SphereGeometry(BUBBLE, 64, 40), new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide,
+    vertexShader: `varying vec3 n, eye; void main() {
+      vec4 seen = modelViewMatrix * vec4(position, 1.);
+      n = normalMatrix * normal;
+      eye = -seen.xyz;
+      gl_Position = projectionMatrix * seen;
+    }`,
+    fragmentShader: `varying vec3 n, eye; void main() {
+      float rim = 1. - abs(dot(normalize(n), normalize(eye))), line = pow(rim, 5.);
+      // the camera goes through it: no hard edge right in front of you
+      float a = (.2 + .3 * rim * rim + .4 * line) * smoothstep(.2, 1.6, length(eye));
+      gl_FragColor = vec4(mix(${glsl("bg", 0.5)}, ${glsl("soft", 0.42)}, line), a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  }));
+  mesh.position.set(...CENTRE);
+  mesh.renderOrder = -1; // the ball's glow and the countdown go on top
+  return mesh;
+}
+
 /** Something to see yourself turn by when you look up. A few are bigger. */
 function stars() {
   const random = new Random(3), at: number[] = [], tint: number[] = [], sizes = [[620, 1.6], [70, 3]] as const, all = new Group();
@@ -256,7 +280,8 @@ export function createWorld(renderer: WebGLRenderer, scene: Scene, shadows: numb
     line.rotation.y = across * Math.PI / 2;
     island.add(line);
   }
-  scene.add(sky, stars(), water, island);
+  const middle = bubble();
+  scene.add(sky, stars(), water, island, middle);
 
   // light: soft from above, the moon from behind
   const key = new DirectionalLight(C.fg, 2.3);
@@ -276,6 +301,7 @@ export function createWorld(renderer: WebGLRenderer, scene: Scene, shadows: numb
 
   const { uniforms } = water.material;
   return {
+    bubble: middle,
     update(time: number, ball: Vector3 | null, ballColour: typeof uniforms.ballColour.value) {
       uniforms.time.value = time;
       if (ball) uniforms.ball.value.copy(ball);

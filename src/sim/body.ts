@@ -11,9 +11,9 @@ const BACKWARDS = 0.9, CROUCHED = 0.5;
 const DASH_SPEED = 50, DASH_LENGTH = 15, DASH_TICKS = 25;
 export const RADIUS = 0.5;
 const EYE = 1.2, CROUCHED_EYE = 0.84;
-/** The middle of the arena is off limits: this ball round `CENTRE` pushes players out. */
+/** The middle of the arena is off limits: a bubble round `CENTRE`, and how close to its middle players are pushed out. */
 export const CENTRE: Vec = [0, 1.199, 0];
-export const BUBBLE = 4;
+export const BUBBLE = 3.5, PUSHED = BUBBLE + 0.5;
 
 /** What a player wants this tick. `left` and `forward` are -1 to 1. */
 export interface Wish { left: number; forward: number; facing: Vec; crouch: boolean; jump: boolean }
@@ -244,7 +244,7 @@ class Water {
     const inwards = () => sub(CENTRE, body.at);
     const past = (q: Vec, edge: number) => !(Math.abs(q[0]) <= edge && Math.abs(q[2]) <= edge);
 
-    if (this.bubble.due(dist(p, CENTRE) < BUBBLE)) {
+    if (this.bubble.due(dist(p, CENTRE) < PUSHED)) {
       body.push(sub(body.at, CENTRE), 10, false);
       body.push([0, 1, 0], 1.5, true);
     }

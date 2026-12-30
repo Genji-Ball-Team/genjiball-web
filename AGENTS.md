@@ -15,6 +15,10 @@ Local only: no remote, no push, no publishing, no deploy unless the user asks.
 - **Three waters**, as in v1.3.3 on Workshop Island. Players float on an unseen surface just under the island's edge
   (`Water` in `sim/body.ts`). The ball skims on an unseen surface at -15 (`BALL_WATER`). Only the sea at the bottom, about
   -26, is drawn (`SEA` in `view/world.ts`), with the island as a tall block standing in it.
+- **The bubble** in the middle has v1.3.3's size (3.5) and pushes players out half a metre before they touch it. Hiding it
+  in the settings only hides it: the push stays.
+- **Settings**: `ui/menu.ts` holds every choice, with its default, and remembers it. A new slider or switch needs its input in
+  `index.html`, a line there and its effect in the callback in `main.ts`. Keys are in `src/keys.ts`; nothing else names one.
 - **The bots** follow the rules of v1.3.3's own bot. Never show a name for them, only "bots". With several, rounds get
   long: they rarely miss before the ball is at its top speed.
 - **The look**: near-black, green only where it counts, the logo's cut as the motif. You are green, bots are grey, orange

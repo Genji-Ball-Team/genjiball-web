@@ -1,4 +1,4 @@
-// The graphics panel, behind a button on the menu and on the pause screen. On "Auto" it shows what that is using now.
+// The graphics tab of the settings. On "Auto" it shows what that is using now.
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import "@genji-ball-team/ui/segmented.js";
 import "@genji-ball-team/ui/field.js";
@@ -12,7 +12,6 @@ export class Graphics {
   private quality = $<GbSegmented>("quality");
   private resolution = $<HTMLInputElement>("resolution");
   private custom = Object.assign(document.createElement("button"), { value: "custom", textContent: "Custom" });
-  private opener: HTMLElement | null = null;
 
   constructor(private picks: Picks, private auto: Auto, private use: (look: Look) => void) {
     if (picks.quality !== "auto" && picks.quality !== "custom" && !(picks.quality in PRESETS)) picks.quality = "auto";
@@ -25,9 +24,6 @@ export class Graphics {
       picks.rate = rate.checked;
       keep();
     });
-    for (const button of document.querySelectorAll<HTMLElement>(".open-graphics")) button.addEventListener("click", () => this.open(button));
-    $("graphics-back").addEventListener("click", () => this.close());
-    addEventListener("keydown", (e) => e.key === "Escape" && this.close());
     this.apply();
   }
 
@@ -53,20 +49,7 @@ export class Graphics {
     this.pick("custom");
   }
 
-  private open(button: HTMLElement) {
-    this.opener = button;
-    document.body.dataset.graphics = "";
-    this.show();
-    this.quality.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
-  }
-  close() {
-    if (!this.opener) return;
-    delete document.body.dataset.graphics;
-    this.opener.focus();
-    this.opener = null;
-  }
   show() {
-    if (!this.opener) return;
     const { look, resolution: slider } = this, now = resolutionOf(look, screen()), { quality } = this.picks;
     if (quality === "custom") this.quality.append(this.custom);
     else this.custom.remove();

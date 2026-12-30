@@ -106,6 +106,9 @@ export class BallView {
     scene.add(this.group, this.sunken, this.mark, this.halo, this.tail, this.light);
   }
 
+  /** It marks the floor below it. */
+  marks = true;
+
   get at() { return this.group.visible ? this.group.position : null; }
 
   update(at: Vector3 | null, velocity: Vector3, onYou: boolean, camera: Camera, time: number, dt: number) {
@@ -139,7 +142,7 @@ export class BallView {
     }
 
     const over = Math.max(Math.abs(at.x), Math.abs(at.z)) < ISLAND && at.y > 0;
-    this.mark.visible = over && at.y < MARKED;
+    this.mark.visible = this.marks && over && at.y < MARKED;
     this.mark.position.set(at.x, 0.015, at.z);
     this.mark.scale.setScalar(0.45 + at.y * 0.09);
     this.mark.material.uniforms.near.value = (1 - at.y / MARKED) ** 1.5;

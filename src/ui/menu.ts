@@ -1,10 +1,23 @@
-// The choices before a game. They are remembered in this browser.
+// Everything there is to choose, on the menu and in the settings. It is remembered in this browser.
+import { defaults, kept as keptKeys, type Keys } from "../keys.ts";
 import type { Choice } from "../view/quality.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
 export type Quality = "auto" | "low" | "medium" | "high" | "custom";
 export interface Picks extends Choice {
-  bots: number; speed: number; sens: number; sound: boolean;
+  bots: number; speed: number; sound: boolean; keys: Keys;
+  /** Overwatch's sensitivity, and percent of the usual one for fingers. */
+  sens: number; touchSens: number;
+  /** Looking up and down the other way round. */
+  invert: boolean;
+  /** Horizontal field of view in degrees, and metres from the camera to you in third person. */
+  fov: number; distance: number;
+  first: boolean;
+  /** What helps you see: the middle's bubble, the ring under who you aim at, the ball's mark on the floor. */
+  bubble: boolean; aims: boolean; marks: boolean;
+  shake: boolean;
+  /** Percent. */
+  volume: number; hum: number;
   quality: Quality;
   /** The level "auto" was at last. -1: none yet. */
   level: number;
@@ -14,22 +27,30 @@ export interface Picks extends Choice {
   full: boolean;
 }
 const KEY = "genjiball-web";
+/** The sliders and what they say, and the switches. The graphics ones are in graphics.ts. */
+const SLIDERS = {
+  bots: String, speed: String, sens: (n: number) => n.toFixed(1), touchSens: (n: number) => `${n}%`, fov: (n: number) => `${n}°`,
+  distance: (n: number) => `${n.toFixed(1)} m`, volume: (n: number) => `${n}%`, hum: (n: number) => `${n}%`,
+};
+const SWITCHES = ["bubble", "aims", "marks", "shake", "first", "invert"] as const;
 const picks: Picks = {
-  bots: 3, speed: 60, sens: 5, sound: true,
+  bots: 3, speed: 60, sound: true, keys: defaults(), sens: 5, touchSens: 100, invert: false,
+  fov: 103, distance: 3.7, first: false, bubble: true, aims: true, marks: true, shake: true, volume: 100, hum: 100,
   quality: "auto", level: -1, resolution: 100, smooth: true, shadows: true, glow: true, rate: false, full: false,
 };
 
 export function setUpMenu(changed: (picks: Picks, what: keyof Picks | null) => void): Picks {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    for (const key of Object.keys(picks)) if (typeof kept[key] === typeof picks[key as keyof Picks]) Object.assign(picks, { [key]: kept[key] });
+    for (const key of Object.keys(picks)) if (key !== "keys" && typeof kept[key] === typeof picks[key as keyof Picks]) Object.assign(picks, { [key]: kept[key] });
+    picks.keys = keptKeys(kept.keys);
   } catch { /* nothing kept */ }
-  for (const name of ["bots", "speed", "sens"] as const) {
+  for (const name of Object.keys(SLIDERS) as (keyof typeof SLIDERS)[]) {
     const input = $(name);
     const show = () => {
       picks[name] = input.valueAsNumber;
       input.style.setProperty("--at", `${((picks[name] - +input.min) / (+input.max - +input.min)) * 100}%`);
-      document.getElementById(`${name}-now`)!.textContent = name === "sens" ? picks.sens.toFixed(1) : String(picks[name]);
+      document.getElementById(`${name}-now`)!.textContent = SLIDERS[name](picks[name]);
     };
     input.value = String(picks[name]);
     show();
@@ -39,8 +60,21 @@ export function setUpMenu(changed: (picks: Picks, what: keyof Picks | null) => v
       changed(picks, name);
     });
   }
+  for (const name of SWITCHES) {
+    $(name).checked = picks[name];
+    $(name).addEventListener("change", () => {
+      picks[name] = $(name).checked;
+      keep();
+      changed(picks, name);
+    });
+  }
   changed(picks, null);
   return picks;
+}
+/** A switch that was changed with a key. */
+export function flip(name: (typeof SWITCHES)[number]) {
+  $(name).checked = picks[name] = !picks[name];
+  keep();
 }
 export function keep() {
   try {

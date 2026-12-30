@@ -1,4 +1,4 @@
-// Looks at the running game in a headless browser: menu, play, spectating, pause, on a desktop and a phone.
+// Looks at the running game in a headless browser: menu, play, spectating, pause, on a desktop and a phone. Also clicks through the settings.
 // node tools/shots.mjs [name ...]   Pictures go to shots/. Needs the dev server (devdash start genjiball-web).
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -79,6 +79,55 @@ const scenes = {
     for (const [name, y] of [["level", 0], ["up", 0.6], ["steep", 3], ["down", -0.7]]) {
       await page.evaluate((h) => window.gb.input.lookAlong(((d) => d.map((v) => v / Math.hypot(...d)))([0.3, h, 1])), y); await wait(page, 250); await shot(`aim-${name}`);
     }
+  },
+  // the middle's bubble from outside, close by and from inside, and without it
+  bubble: async (page, shot) => {
+    await page.click("#play");
+    await page.waitForFunction(() => window.gb.game);
+    await wait(page, 300);
+    await page.evaluate(() => {
+      const { game, input, show, stage } = window.gb;
+      game.step = () => {};
+      game.countdown = 4;
+      window.stand = (x, z) => { game.you.body.at = [x, 0, z]; show.ticked(game, stage.camera.position); show.ticked(game, stage.camera.position); input.lookAlong([-x / Math.hypot(x, z), 0, -z / Math.hypot(x, z)]); };
+    });
+    for (const [name, x, z] of [["far", 9, 15], ["near", 2, 4.2], ["inside", -0.1, -3]]) { await page.evaluate((at) => window.stand(...at), [x, z]); await wait(page, 250); await shot(`bubble-${name}`); }
+    await page.evaluate(() => { window.stand(9, 15); window.gb.picks.bubble && document.getElementById("bubble").click(); }); await wait(page, 250); await shot("bubble-off");
+  },
+  // every tab; the switch and a new key do what they say, and are still there after a reload
+  settings: async (page, shot) => {
+    const check = (ok, what) => { if (!ok) throw new Error(`settings: ${what}`); };
+    const mouse = !(await page.evaluate(() => document.body.hasAttribute("data-touch")));
+    const shown = () => page.evaluate(() => window.gb.picks.bubble && !!window.gb.stage.scene.children.find((o) => o.geometry?.parameters?.radius === 3.5 && o.visible));
+    check(!(await shown()), "no bubble behind the menu");
+    await page.click("#menu .open-settings");
+    check(await shown(), "the bubble is on from the start");
+    for (const tab of ["controls", "graphics", "sound", "game"]) { await page.click(`#tabs [value=${tab}]`); await wait(page, 200); await shot(`settings-${tab}`); }
+    await page.click("#bubble"); check(!(await shown()), "the switch hides the bubble");
+    if (mouse) {
+      await page.click("#tabs [value=controls]");
+      await page.click("#bindings .bind >> nth=0"); await wait(page, 100); await shot("settings-waiting");
+      await page.keyboard.press("KeyQ");
+      check((await page.textContent("#bindings .bind >> nth=0")) === "Q", "Q is shown");
+      await page.click("#bindings .bind >> nth=1"); await page.mouse.down(); await page.mouse.up(); // left click, on the same button
+      check((await page.textContent("#bindings .bind >> nth=1")) === "Left click", "left click is shown");
+      await page.click("#bindings .bind >> nth=4"); await page.keyboard.press("Escape");
+      check(await page.isVisible("#settings"), "Esc only stops waiting");
+    }
+    await page.reload(); await page.waitForSelector("body[data-ready]", { timeout: 20000 });
+    check(!(await shown()), "the choice is kept");
+    await page.click("#play"); await page.waitForFunction(() => window.gb.game); await wait(page, 300);
+    check(!(await shown()), "nor in the game");
+    if (mouse) {
+      check((await page.textContent("#deflect kbd")) === "Q", "the HUD names Q");
+      await page.keyboard.down("KeyE"); check(!(await page.evaluate(() => window.gb.input.take().deflect)), "E no longer deflects"); await page.keyboard.up("KeyE");
+      await page.keyboard.down("KeyQ"); check(await page.evaluate(() => window.gb.input.take().deflect), "Q deflects"); await page.keyboard.up("KeyQ");
+      await page.mouse.wheel(0, 100);
+      await page.evaluate(() => document.exitPointerLock());
+    } else await page.click("#touch-pause");
+    await page.waitForFunction(() => document.body.dataset.screen === "paused");
+    await page.click("#paused .open-settings"); await page.click("#tabs [value=game]"); await page.click("#bubble"); check(await shown(), "it's back"); await wait(page, 200); await shot("settings-paused");
+    await page.keyboard.press("Escape"); check(await page.isVisible("#resume"), "Esc closes the settings");
   },
   speed: async (page) => {
     await page.fill("#bots", "11");

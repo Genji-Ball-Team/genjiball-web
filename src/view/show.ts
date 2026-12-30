@@ -22,6 +22,8 @@ export class Show {
   readonly effects: Effects;
   /** 0 to 1, fades by itself. */
   shake = 0;
+  /** A ring under who your deflect would go to. */
+  aims = true;
   private shown = new Map<Player, Shown>();
   private ballFrom: Vector3 | null = null;
   private ballTo: Vector3 | null = null;
@@ -145,7 +147,7 @@ export class Show {
     const chased = target?.alive ? this.shown.get(target) : undefined;
     this.chased.visible = !!chased;
     if (chased) this.chased.position.copy(chased.motion.at).setY(ground(chased.motion.at));
-    const next = facing && you.alive ? game.aimedAt(you, facing) : null, aimed = next && this.shown.get(next);
+    const next = this.aims && facing && you.alive ? game.aimedAt(you, facing) : null, aimed = next && this.shown.get(next);
     this.aimed.visible = !!aimed;
     if (aimed) this.aimed.position.copy(aimed.motion.at).setY(ground(aimed.motion.at) + 0.005);
     this.count.show(game.ball || !game.counting ? 0 : Math.ceil(game.countdown), target === you, camera);

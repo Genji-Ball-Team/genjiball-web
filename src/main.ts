@@ -7,7 +7,8 @@ import { Sound } from "./sound.ts";
 import { Full } from "./ui/full.ts";
 import { Graphics } from "./ui/graphics.ts";
 import { Hud } from "./ui/hud.ts";
-import { keep, setUpMenu } from "./ui/menu.ts";
+import { flip, keep, setUpMenu } from "./ui/menu.ts";
+import { Settings } from "./ui/settings.ts";
 import "./ui/style.css";
 import { Lineup } from "./view/lineup.ts";
 import { Auto, guess, screen as size } from "./view/quality.ts";
@@ -33,7 +34,6 @@ type Screen = "menu" | "play" | "paused";
 let screen: Screen = "menu";
 let game: Game | null = null;
 let owed = 0; // seconds the game still has to catch up with
-let firstPerson = false;
 let skipping = false;
 let paused = 0;
 let fought = false; // the ball has been in play this round
@@ -41,12 +41,28 @@ let fought = false; // the ball has been in play this round
 let resized = false, still = false; // still: what's on the canvas is right
 addEventListener("resize", () => (resized = true));
 
+/** On the menu only while the settings are open: there it would hide the moon. */
+function showBubble() {
+  world.bubble.visible = $("bubble").matches(":checked") && (screen !== "menu" || "settings" in document.body.dataset);
+}
 const picks = setUpMenu((now, what) => {
   lineup.bots = now.bots;
   lineup.setSpeed(now.speed, what === "speed");
-  input.sensitivity = now.sens;
+  Object.assign(input, { sensitivity: now.sens, touchSensitivity: now.touchSens / 100, invert: now.invert });
+  showBubble();
+  show.aims = now.aims;
+  show.ball.marks = now.marks;
+  sound.volume = now.volume / 100;
+  sound.hums = now.hum / 100;
+  sound.setOn(sound.on);
+  // the paused game shows it right away
+  if (game && screen === "paused") {
+    placeCamera(game, 0, 0);
+    still = false;
+  }
 });
-sound.on = picks.sound;
+input.keys = picks.keys;
+sound.setOn(picks.sound);
 
 const auto = new Auto(picks.level < 0 ? guess(stage.chip) : picks.level, touch ? 1 : 0, size, () => {
   graphics.apply();
@@ -59,6 +75,10 @@ const graphics = new Graphics(picks, auto, (look) => {
   stage.set(look, !between());
   show.effects.soft = !look.shadows;
   still = false;
+});
+const settings = new Settings(picks, () => {
+  graphics.show();
+  showBubble();
 });
 const full = new Full(picks, () => {
   const playing = screen === "play" || performance.now() - paused < 500;
@@ -75,12 +95,14 @@ function go(to: Screen) {
   screen = to;
   document.body.dataset.screen = to;
   lineup.show(to === "menu");
-  if (to === "play") return graphics.close();
+  showBubble();
+  if (to === "play") return settings.close();
   sound.ball(null);
   settle();
 }
 async function play() {
   sound.start();
+  input.keys = picks.keys;
   if (!touch && !(await input.lock())) return;
   // second: it uses up the click, and the mouse may take a few tries
   void full.enter();
@@ -131,12 +153,12 @@ $("sound").addEventListener("click", () => {
   nameSound();
 });
 input.onLeave = pause;
-input.onKey = (code) => {
-  if (code === "KeyR") firstPerson = !firstPerson;
-  if (code === "KeyF" && full.possible) full.want(!full.on);
+input.onPress = (what) => {
+  if (what === "view") flip("first");
+  if (what === "full" && full.possible) full.want(!full.on);
   // only gets here in full screen with the keyboard ours: otherwise the browser lets go of the mouse by itself
-  if (code === "Escape") document.exitPointerLock();
-  if (code === "Space") skip();
+  if (what === "escape") document.exitPointerLock();
+  if (what === "jump") skip();
 };
 input.addTouch($("stick"), { touchDeflect: $("deflect"), touchDash: $("dash"), jump: $("touch-jump") });
 addEventListener("visibilitychange", () => document.hidden && pause());
@@ -184,15 +206,15 @@ const back = new Vector3(), look = new Vector3(), wanted = new Vector3();
 function placeCamera(g: Game, time: number, dt: number) {
   const { you } = g, facing = look.set(...input.facing);
   const me = show.fighterOf(you);
-  me.fighter.firstPerson = firstPerson && you.alive;
+  me.fighter.firstPerson = picks.first && you.alive;
   stage.shift = stage.rise = 0;
   if (you.alive) {
-    stage.fov = 103;
+    stage.fov = picks.fov;
     camera.position.copy(me.motion.at).y += you.body.crouching ? 0.84 : 1.2;
-    if (!firstPerson) {
+    if (!picks.first) {
       // behind and above, so you never stand in front of what you aim at; aiming up doesn't drag it down to your feet
       const up = Math.min(facing.y, 0.12), level = Math.sqrt(1 - up * up) / Math.max(0.001, Math.hypot(facing.x, facing.z));
-      back.set(facing.x * level, up, facing.z * level).multiplyScalar(-3.7);
+      back.set(facing.x * level, up, facing.z * level).multiplyScalar(-picks.distance);
       camera.position.y += 0.95;
       camera.position.add(back);
       camera.position.y = Math.max(0.25, camera.position.y);
@@ -205,7 +227,7 @@ function placeCamera(g: Game, time: number, dt: number) {
     camera.position.lerp(wanted, 1 - Math.exp(-3.5 * dt));
     camera.lookAt(0, 0.5, 0);
   }
-  if (show.shake && !calm) {
+  if (show.shake && picks.shake && !calm) {
     const k = show.shake ** 2 * 0.02;
     camera.rotation.x += Math.sin(time * 91) * k;
     camera.rotation.z += Math.sin(time * 77) * k * 1.3;
@@ -264,4 +286,4 @@ await stage.warm(show.effects.samples);
 last = performance.now();
 stage.renderer.setAnimationLoop(frame);
 document.body.dataset.ready = "";
-if (import.meta.env.DEV) Object.assign(window, { gb: { get game() { return game; }, stage, input, show, lineup, auto, graphics } });
+if (import.meta.env.DEV) Object.assign(window, { gb: { get game() { return game; }, stage, input, show, lineup, auto, graphics, picks } });

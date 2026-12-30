@@ -5,6 +5,10 @@ export class Sound {
   private hum!: { tone: OscillatorNode; gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode };
   private noise!: AudioBuffer;
   on = true;
+  /** 0 to 1. */
+  volume = 1;
+  /** Of the ball's hum. */
+  hums = 1;
 
   /** Browsers only allow sound after a click. */
   start() {
@@ -26,13 +30,13 @@ export class Sound {
   }
   setOn(on: boolean) {
     this.on = on;
-    if (this.ctx) this.master.gain.setTargetAtTime(on ? 0.7 : 0, this.ctx.currentTime, 0.02);
+    if (this.ctx) this.master.gain.setTargetAtTime(on ? 0.7 * this.volume : 0, this.ctx.currentTime, 0.02);
   }
   /** The ball: louder when close, higher when fast. `side` is -1 (left) to 1. */
   ball(metres: number | null, speed = 0, side = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, { tone, gain, pan, filter } = this.hum;
-    gain.gain.setTargetAtTime(metres === null ? 0 : 0.34 / (1 + (metres / 5) ** 1.6), t, 0.03);
+    gain.gain.setTargetAtTime(metres === null ? 0 : (0.34 * this.hums) / (1 + (metres / 5) ** 1.6), t, 0.03);
     tone.frequency.setTargetAtTime(62 + speed * 0.55, t, 0.05);
     filter.frequency.setTargetAtTime(260 + speed * 7, t, 0.05);
     pan.pan.setTargetAtTime(side * 0.8, t, 0.03);
