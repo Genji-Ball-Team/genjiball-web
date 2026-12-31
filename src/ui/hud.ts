@@ -39,13 +39,16 @@ export class Hud {
     this.text($("score"), "Won 2 of 5 rounds");
     this.text(this.frames, rate ? "144 fps" : "");
     this.message.textContent = "You won the round";
+    this.message.classList.remove("won");
     this.arrow.style.visibility = "hidden";
   }
-  say(text: string, seconds = 1.8) {
+  /** `won` is said in green. */
+  say(text: string, won = false) {
     this.message.textContent = text;
+    this.message.classList.toggle("won", won);
     this.message.classList.add("on");
     clearTimeout(this.hide);
-    this.hide = window.setTimeout(() => this.message.classList.remove("on"), seconds * 1000);
+    this.hide = window.setTimeout(() => this.message.classList.remove("on"), 1800);
   }
   private text(element: Element, text: string) {
     if (this.texts.get(element) === text) return;

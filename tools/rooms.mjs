@@ -54,6 +54,7 @@ for (let i = 1; i <= guests; i++) {
   await page.click("#join gb-button");
   await page.waitForFunction(() => window.gb.party?.people.length, null, { timeout: 15000 });
   if (i === 1) await page.screenshot({ path: "shots/friends-wait.png" });
+  if (await page.isVisible("#friends-out")) errors.push(`Guest ${i}: the form to join is still there`);
   pages.push(page);
 }
 await host.screenshot({ path: "shots/friends-host.png" });

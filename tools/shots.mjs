@@ -111,6 +111,7 @@ const scenes = {
       check((await page.textContent("#bindings .bind >> nth=0")) === "Q", "Q is shown");
       await page.click("#bindings .bind >> nth=1"); await page.mouse.down(); await page.mouse.up(); // left click, on the same button
       check((await page.textContent("#bindings .bind >> nth=1")) === "Left click", "left click is shown");
+      check((await page.textContent("#bindings .robbed > span")) === "Dash", "Dash shows that it lost its key"); check(await page.evaluate(() => getComputedStyle(document.querySelector("#bindings .robbed")).color === getComputedStyle(document.getElementById("arrow")).stroke), "in orange"); await wait(page, 100); await shot("settings-robbed");
       await page.click("#bindings .bind >> nth=4"); await page.keyboard.press("Escape");
       check(await page.isVisible("#settings"), "Esc only stops waiting");
     }
@@ -318,6 +319,9 @@ const scenes = {
     for (const view of ["ball", "arena"]) { await page.click(`#replay-view [value=${view}]`); await wait(page, 900); await shot(`replay-${view}`); }
     await page.evaluate(() => { const to = document.getElementById("replay-from"); to.value = String(+to.max - 160); to.dispatchEvent(new Event("input")); });
     const long = parseFloat(await page.textContent("#replay-long")); check(Math.abs(long - 2.56) < 0.1, `it's as long as picked: ${long}`);
+    const now = () => page.evaluate(() => document.getElementById("replay-line").style.getPropertyValue("--now")), stands = async () => { const at = await now(); await wait(page, 300); return at === (await now()); };
+    if (touch) await page.click("#replay-pause"); else await page.keyboard.press("Space");
+    check(await stands(), "it stands still"); await shot("replay-stands"); await page.click("#replay-pause"); check(!(await stands()), "and goes on");
     await page.click("#replay-view [value=ball]");
     const [file] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), (async () => { await page.click("#replay-save"); await wait(page, 700); await shot("replay-saving"); })()]);
     await file.saveAs(`shots/${device}-replay${file.suggestedFilename().slice(file.suggestedFilename().lastIndexOf("."))}`); check(/^Genji Ball .*\.(mp4|webm)$/.test(file.suggestedFilename()), file.suggestedFilename());
@@ -362,11 +366,18 @@ const scenes = {
     await page.fill("#bots", "4");
     await page.click("#play");
     await page.waitForFunction(() => window.gb.game);
+    if (await page.evaluate(() => document.body.hasAttribute("data-touch"))) {
+      const hint = () => page.isVisible("#look");
+      if (!(await hint())) throw new Error("nothing says how to look around");
+      await page.evaluate(() => { const c = document.getElementById("view"), p = (type, x) => c.dispatchEvent(new PointerEvent(type, { pointerId: 5, pointerType: "touch", clientX: x, clientY: 200, bubbles: true })), right = innerWidth - 20; p("pointerdown", right); p("pointermove", right - 100); p("pointerup", right - 100); });
+      await wait(page, 200);
+      if ((await hint()) || !(await page.evaluate(() => JSON.parse(localStorage.getItem("genjiball-web")).looked))) throw new Error("the hint stays after looking around");
+    }
     await page.evaluate(autoplay);
     await wait(page, 2000); await shot("countdown");
     await page.keyboard.press("KeyR"); await wait(page, 400); await shot("first-person"); await page.keyboard.press("KeyR");
-    await page.waitForFunction(() => window.gb.game.ball && window.gb.game.target !== window.gb.game.you); await wait(page, 60); await shot("ball");
-    await page.waitForFunction(() => window.gb.game.ball && window.gb.game.target === window.gb.game.you, null, { polling: "raf" }); await shot("on-you");
+    await page.waitForFunction(() => window.gb.game.ball && window.gb.game.target !== window.gb.game.you, null, { timeout: 30000 }); await wait(page, 60); await shot("ball");
+    await page.waitForFunction(() => window.gb.game.ball && window.gb.game.target === window.gb.game.you, null, { polling: "raf", timeout: 30000 }); await shot("on-you");
     await page.waitForFunction(() => window.gb.game.you.deflects > 0 || !window.gb.game.you.alive, null, { polling: "raf" }); await shot("deflect");
     await wait(page, 90); await shot("after");
     await page.evaluate(() => { window.good = false; });

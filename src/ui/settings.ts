@@ -10,10 +10,13 @@ const kbd = (code: string) => Object.assign(document.createElement("kbd"), { tex
 export class Settings {
   readonly panel: Panel;
   private stop: (() => void) | null = null; // waiting for a key
+  /** What a key was just taken away from. */
+  private robbed: Action[] = [];
 
   constructor(private picks: Picks, turned: () => void) {
     $("reset-keys").addEventListener("click", () => {
       picks.keys = defaults();
+      this.robbed = [];
       this.changed();
     });
     this.show();
@@ -38,6 +41,7 @@ export class Settings {
         row.className = "full";
         row.hidden = !document.fullscreenEnabled;
       }
+      row.classList.toggle("robbed", this.robbed.includes(action));
       row.append(name, ...Array.from({ length: SLOTS }, (_, slot) => {
         const code = keys[action][slot], button = Object.assign(document.createElement("button"), { type: "button", className: "bind", textContent: code ? nameOf(code) : "–" });
         button.setAttribute("aria-label", `${ACTIONS[action]}: ${code ? nameOf(code) : "nothing"}`);
@@ -74,7 +78,11 @@ export class Settings {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (code === "Backspace") this.picks.keys[action].splice(slot, 1);
-      else if (code && code !== "Escape") bind(this.picks.keys, action, slot, code);
+      else if (code && code !== "Escape") {
+        const { keys } = this.picks, had = Object.keys(ACTIONS).filter((a) => a !== action && keys[a as Action].includes(code)) as Action[];
+        bind(keys, action, slot, code);
+        this.robbed = had;
+      }
       keep();
       done();
     };

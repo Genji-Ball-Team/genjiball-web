@@ -52,7 +52,7 @@
         <div><dt>Deflect</dt><dd data-keys="deflect"></dd></div>
         <div><dt>Dash</dt><dd data-keys="dash"></dd></div>
         <div><dt>Move</dt><dd data-keys="forward left back right"></dd></div>
-        <div><dt>Jump, twice in the air</dt><dd data-keys="jump"></dd></div>
+        <div><dt>Jump, also in the air</dt><dd data-keys="jump"></dd></div>
         <div><dt>Crouch</dt><dd data-keys="crouch"></dd></div>
         <div id="ability-key" hidden><dt>Ability</dt><dd data-keys="power"></dd></div>
         <div><dt>First or third person</dt><dd data-keys="view"></dd></div>
@@ -91,9 +91,9 @@
       </gb-segmented>
       <div data-tab="game">
         <div class="switches">
-          <gb-field label="Bubble"><input type="checkbox" role="switch" id="bubble" /></gb-field>
-          <gb-field label="Target ring"><input type="checkbox" role="switch" id="aims" /></gb-field>
-          <gb-field label="Ball mark"><input type="checkbox" role="switch" id="marks" /></gb-field>
+          <gb-field label="Bubble in the middle"><input type="checkbox" role="switch" id="bubble" /></gb-field>
+          <gb-field label="Ring under your target"><input type="checkbox" role="switch" id="aims" /></gb-field>
+          <gb-field label="Mark below the ball"><input type="checkbox" role="switch" id="marks" /></gb-field>
           <gb-field label="Screen shake"><input type="checkbox" role="switch" id="shake" /></gb-field>
           <gb-field label="First person"><input type="checkbox" role="switch" id="first" /></gb-field>
           <gb-field label="Vibration" class="buzz"><input type="checkbox" role="switch" id="buzz" /></gb-field>
@@ -211,10 +211,11 @@
         <div id="dash" class="ability"><i></i><b>Dash</b><kbd class="mouse" data-key="dash"></kbd></div>
         <div id="deflect" class="ability"><i></i><b>Deflect</b><kbd class="mouse" data-key="deflect"></kbd></div>
       </div>
-      <div id="out"><gb-button id="skip">Next round</gb-button><kbd class="mouse" data-key="jump"></kbd><gb-button id="again">Replay</gb-button><kbd class="mouse" data-key="replay"></kbd></div>
+      <div id="out"><gb-button id="skip">Next round<kbd class="mouse" data-key="jump"></kbd></gb-button><gb-button id="again">Replay<kbd class="mouse" data-key="replay"></kbd></gb-button></div>
     </div>
     <div id="touch">
       <div id="stick"><i></i></div>
+      <p id="look">Drag here to look around</p>
       <button type="button" id="touch-jump">Jump</button>
       <button type="button" id="touch-pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg></button>
     </div>
@@ -224,6 +225,7 @@
         <input id="replay-from" type="range" min="0" step="1" aria-label="Start" />
         <input id="replay-to" type="range" min="0" step="1" aria-label="End" />
       </div>
+      <gb-button id="replay-pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14M16 5v14" /><path class="play" d="M8 5l11 7-11 7z" /></svg></gb-button>
       <gb-segmented label="View" id="replay-view" value="you"><button value="you">You</button><button value="ball">Ball</button><button value="arena">Arena</button></gb-segmented>
       <output id="replay-long" class="gb-num"></output>
       <gb-button variant="primary" id="replay-save">Save video</gb-button>

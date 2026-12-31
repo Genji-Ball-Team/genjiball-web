@@ -73,5 +73,8 @@ Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
   itself always comes from the server first, or rooms would see an old version), the screen stays on, a buzz on Android. Keep parts clear of the notch with
   `--off-top` and the others in style.css. A new file in `public/` that the game needs goes in the list in `sw.js`.
 - **Nothing of Blizzard's**: no Overwatch art, sounds or characters. The menu and the README say the game isn't theirs.
+- **Rows in the panels**: the name on the left, how it's set on the right, switches too. On phones a panel keeps its height, so the tabs never move.
+- **Motion** is short and only when something changes: a panel comes in, the ball's speed jumps when it's after you, an ability lights up when it's
+  back. Nothing with "reduce motion". In the HUD use `transform` for it: `scale` and `translate` belong to the editor.
 - **Copy** is plain and short.
 - Check pictures with `npm run shots`, headless only.
