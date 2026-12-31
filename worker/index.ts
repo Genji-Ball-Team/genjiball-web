@@ -1,7 +1,7 @@
 // What the game needs a server for: finding each other. The game itself goes straight from browser to browser (src/net), so this only
 // introduces them (room.ts), and knows who you are if you logged in with Discord (login.ts). The page's files don't come through here.
-import { login, logout, callback, whoIs, type LoginEnv } from "./login.ts";
-import { REFUSED, type Room } from "./room.ts";
+import { login, logout, callback, hasLogin, whoIs, type LoginEnv } from "./login.ts";
+import { CLOSED, REFUSED, type Room } from "./room.ts";
 export { Room } from "./room.ts";
 
 export interface Env extends LoginEnv {
@@ -31,7 +31,7 @@ export default {
     // only this page may do something for you
     const ours = request.headers.get("Origin") === url.origin;
 
-    if (pathname === "/api/me" && request.method === "GET") return json({ user: await whoIs(request, env), discord: !!env.DISCORD_CLIENT_SECRET });
+    if (pathname === "/api/me" && request.method === "GET") return json({ user: await whoIs(request, env), discord: hasLogin(env) });
     if (pathname === "/api/auth/login" && request.method === "GET") return login(url, env);
     if (pathname === "/api/auth/callback" && request.method === "GET") return callback(request, url, env);
     if (pathname === "/api/auth/logout" && request.method === "POST") return ours ? logout(url) : json({ error: "origin" }, 403);
@@ -40,13 +40,15 @@ export default {
     if (code === null) return json({ error: "not_found" }, 404);
     if (request.headers.get("Upgrade") !== "websocket") return json({ error: "websocket" }, 426);
     if (!ours) return json({ error: "origin" }, 403);
-    const user = await whoIs(request, env), name = tidy(user?.name ?? url.searchParams.get("name") ?? "");
+    const user = await whoIs(request, env), key = url.searchParams.get("key");
+    // a host who comes back by the room's key was logged in when they opened it
+    if (!user && hasLogin(env) && !(code && key)) return refuse(CLOSED.login);
+    const name = tidy(user?.name ?? url.searchParams.get("name") ?? "");
     const enter = (to: string, as: Record<string, string>) => {
       const headers = new Headers({ Upgrade: "websocket" });
       return env.ROOMS.getByName(to).fetch(`https://room/?${new URLSearchParams({ code: to, name, ...as })}`, { headers });
     };
     if (code) {
-      const key = url.searchParams.get("key");
       const response = await enter(code, key ? { key } : {}), why = Number(response.headers.get(REFUSED));
       return why ? refuse(why) : response;
     }

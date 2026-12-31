@@ -1,14 +1,22 @@
 // Two or more headless browsers in one room: opens it, joins by the link, plays, and measures how the ball moves on each screen.
+// With login: `npm run rooms -- --var DISCORD_CLIENT_SECRET:x --var SESSION_SECRET:test`, and SESSION_SECRET=test here.
 // node tools/rooms.mjs [guests] [seconds]   Needs `npm run rooms` and the dev server (URL=). Pictures go to shots/.
+import { createHmac } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const URL_ = process.env.URL ?? "http://127.0.0.1:4143/", guests = +(process.argv[2] ?? 1), seconds = +(process.argv[3] ?? 15);
 mkdirSync("shots", { recursive: true });
 const browser = await chromium.launch({ channel: "chromium", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"] });
-const errors = [];
+const errors = [], { SESSION_SECRET } = process.env;
+/** The cookie of worker/login.ts. */
+const session = (name) => {
+  const user = Buffer.from(JSON.stringify({ id: name, name, until: Date.now() + 3_600_000 })).toString("base64url");
+  return `${user}.${createHmac("sha256", SESSION_SECRET).update(user).digest("base64url")}`;
+};
 async function open(name, hash = "") {
   const context = await browser.newContext({ viewport: { width: 960, height: 600 } }), page = await context.newPage();
+  if (SESSION_SECRET) await context.addCookies([{ name: "gb_play", value: session(name), url: URL_ }]);
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !/GPU stall|GL Driver/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${name}: ${e.stack}`));
   await page.addInitScript((n) => localStorage.setItem("genjiball-web-name", n), name);

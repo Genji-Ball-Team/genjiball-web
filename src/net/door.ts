@@ -7,6 +7,7 @@ const WHY: Record<number, string> = {
   4003: "The host closed the room.",
   4004: "The host removed you from the room.",
   4007: "The host lets nobody new in.",
+  4008: "Log in with Discord first.",
 };
 export const LOST = "No connection to the server. Try again in a moment.";
 export type Notice =

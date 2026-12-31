@@ -8,7 +8,7 @@ const GUESTS = 11, LONG = 16_000, NOTES = 60;
 /** The host may be gone this long before the room is. */
 const PATIENCE = 60_000;
 /** Why a connection was closed. */
-export const CLOSED = { noRoom: 4001, full: 4002, over: 4003, removed: 4004, tooMuch: 4005, replaced: 4006, closed: 4007 };
+export const CLOSED = { noRoom: 4001, full: 4002, over: 4003, removed: 4004, tooMuch: 4005, replaced: 4006, closed: 4007, login: 4008 };
 /** The header that says why someone can't come in. */
 export const REFUSED = "X-Refused";
 const refuse = (why: number) => new Response(null, { status: 403, headers: { [REFUSED]: String(why) } });

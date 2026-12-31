@@ -28,6 +28,6 @@ name = "LIMIT"
 namespace_id = "4143"
 simple = { limit = 40, period = 60 }
 
-# The team's Discord app. The secrets DISCORD_CLIENT_SECRET and SESSION_SECRET are set with `wrangler secret bulk`.
+# The Discord app for logging in here, separate from the bot's and the cards site's. The secrets DISCORD_CLIENT_SECRET and SESSION_SECRET are set with `wrangler secret bulk`.
 [vars]
-DISCORD_CLIENT_ID = "1556986418239115295"
+DISCORD_CLIENT_ID = "1588200166916096162"

@@ -3,7 +3,7 @@
 [Genji Ball](https://github.com/Genji-Ball-Team/GenjiBall-CE) v1.3.3 in the browser, against bots or with friends: **[game.genjiball.us](https://game.genjiball.us)**
 
 You pick how many bots, the ball's starting speed and v1.3.3's rules, and can send all of it to someone as a link. Up to 12
-people can play in a room: one opens it, the others join by its link. The last 15 seconds of a game against bots can be
+people can play in a room, logged in with Discord: one opens it, the others join by its link. The last 15 seconds of a game against bots can be
 watched again and saved as a video. View, keys, HUD, crosshair, graphics and sound are in the settings.
 
 ```

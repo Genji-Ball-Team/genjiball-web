@@ -1,6 +1,7 @@
 // Playing with friends: open a room or join one, and who is in it. The rooms themselves are in net/party.ts.
 import "@genji-ball-team/ui/field.js";
 import type { GbButton } from "@genji-ball-team/ui/button.js";
+import { LOST } from "../net/door.ts";
 import { NAME, type Party } from "../net/party.ts";
 import { canShare, share } from "../phone.ts";
 import { copy } from "./link.ts";
@@ -17,7 +18,8 @@ export class Friends {
   private lists = document.querySelectorAll<HTMLElement>(".people");
   private lets = document.querySelectorAll<HTMLInputElement>(".room-lets");
   private user: string | null = null;
-  private asked = false;
+  /** Whether you have to log in for this. Not known yet: null. */
+  private login: boolean | null = null;
   private party: Party | null = null;
 
   /** `open` and `join` get into a room, `leave` out of it, `remove` puts someone else out, `let` lets new people in or not. */
@@ -26,7 +28,7 @@ export class Friends {
       this.name.value = localStorage.getItem(KEY) ?? "";
     } catch { /* private window */ }
     this.panel = new Panel("friends", () => {
-      if (!this.asked) void this.ask();
+      if (document.body.dataset.panel === "friends" && !this.party) void this.ask();
       on.turned();
     });
     this.code.addEventListener("input", () => (this.code.value = this.code.value.toUpperCase().replace(/[^A-Z]/g, "")));
@@ -75,15 +77,17 @@ export class Friends {
     return true;
   }
   private async ask() {
-    this.asked = true;
+    const known = this.login !== null;
     try {
       const { user, discord } = await (await fetch("api/me")).json();
       this.user = user?.name ?? null;
-      $("discord").toggleAttribute("data-can", !!discord);
+      this.login = !!discord;
+      if (!known) this.say("");
     } catch {
-      this.asked = false;
+      if (!known) this.say(LOST);
     }
     this.show(this.party);
+    if (!known && document.activeElement === document.body) this.panel.root.querySelector<HTMLElement>("#friends-out > gb-button:not([hidden])")?.focus();
   }
   /** With Discord it's your name there. */
   private named(go: (name: string) => void) {
@@ -114,8 +118,10 @@ export class Friends {
     $("friends-in").hidden = !party;
     $("logged").hidden = !this.user;
     $("logged").querySelector("b")!.textContent = this.user;
-    $("discord").hidden = !!this.user || !$("discord").hasAttribute("data-can");
-    this.name.closest<HTMLElement>("gb-field")!.hidden = !!this.user;
+    const may = !!this.user || this.login === false;
+    for (const e of document.querySelectorAll<HTMLElement>("#friends-out > .to-play")) e.hidden = !may;
+    for (const e of document.querySelectorAll<HTMLElement>("#friends-out > .to-login")) e.hidden = may || !this.login;
+    this.name.closest<HTMLElement>("gb-field")!.hidden = !may || !!this.user;
     for (const e of document.querySelectorAll(".room-name")) e.textContent = code;
     const host = people[0]?.name;
     $("room-state").textContent = !inside || !people.length ? (hosting ? "Opening a room…" : "Connecting…") : party!.shut ? "The server is out of reach, so nobody new can join." : hosting ? (people.length > 1 || !party!.open ? "" : "Send your friends the link.") : party!.match ? "" : `Waiting for ${host} to start.`;

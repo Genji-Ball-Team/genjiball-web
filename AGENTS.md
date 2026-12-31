@@ -44,9 +44,10 @@ Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
   the room to new people, since they still have the code.
 - **The free plan is for the whole Cloudflare account**, genjiball.us and the bot too. A room must never stay awake: no `accept()`, timers or
   `fetch` in `worker/room.ts`, and everyone may send only so many notes.
-- **Login with Discord** (`worker/login.ts`) only gives you your name for now. It is off until the secrets `DISCORD_CLIENT_SECRET` and
-  `SESSION_SECRET` are set. People are known by their Discord user id, as on the cards site, so accounts can be linked later. Don't show
-  anything about that yet.
+- **Login with Discord** (`worker/login.ts`): rooms are only for people who logged in, the server refuses the rest. Solo is for everyone.
+  Without the secrets `DISCORD_CLIENT_SECRET` and `SESSION_SECRET` (the dev server) there is no login and rooms are open. To try it with
+  a login, see `tools/rooms.mjs`. People are known by their Discord user id, as on the cards site, so accounts can be linked later. Don't
+  show anything about that yet.
 - **Online there is no pause, replay or skipping:** the game goes on, also in a hidden tab (`net/beat.ts`). Bots fill up to the number picked.
 - **Sounds** are in `public/sounds`, made with ElevenLabs, kept simple and quiet. Loudness per sound is in `src/sound.ts`.
 - **Links** (`ui/link.ts`): the bots, starting speed and every changed rule after the `#`. Renaming a rule breaks old links.

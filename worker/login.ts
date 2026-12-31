@@ -1,7 +1,7 @@
 // Login with Discord. Nothing is stored here: who you are is in a signed cookie, by your Discord user id. The cards site knows its
 // players by the same id, so their accounts there can be found by it later. This page doesn't show or use that yet.
 export interface LoginEnv {
-  /** Secrets. Without them there is no login, and everything else works. */
+  /** Secrets. Without them there is no login and rooms are open to everyone, as on the dev server. */
   DISCORD_CLIENT_SECRET?: string;
   SESSION_SECRET?: string;
   DISCORD_CLIENT_ID: string;
@@ -25,6 +25,9 @@ const go = (to: string, ...cookies: string[]) => {
 const redirect = (url: URL) => `${url.origin}/api/auth/callback`;
 /** Back to the room they came for, or the menu. */
 const backTo = (room: string) => (/^[A-Z]{5}$/.test(room) ? `/#room=${room}` : "/#friends");
+
+/** Whether logging in works here. If it does, rooms are only for people who did. */
+export const hasLogin = (env: LoginEnv) => !!(env.DISCORD_CLIENT_SECRET && env.SESSION_SECRET);
 
 export async function whoIs(request: Request, env: LoginEnv): Promise<User | null> {
   const [body, mark] = cookie(request, SESSION)?.split(".") ?? [];

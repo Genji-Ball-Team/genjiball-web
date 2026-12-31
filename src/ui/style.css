@@ -101,11 +101,15 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--r); 
 .room { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 [data-panel] #friends { align-content: safe center; }
 [data-online] #paused .pair:has(#leave) { grid-template-columns: 1fr; }
+/* Discord's own colour and logo */
+#discord::part(button) { background: #5865f2; border-color: transparent; color: #fff; }
+#discord:hover::part(button) { background: #4752c4; }
+#discord svg { width: 18px; height: 18px; fill: currentColor; }
 /* came by a link: joining is what they want */
 .friends.invited { display: flex; flex-direction: column; }
 .invited #join { order: 1; }
-.invited > gb-button#room-open, .invited > p { order: 2; }
-#join { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+.invited > gb-button#room-open, .invited > p.to-play { order: 2; }
+#join:not([hidden]) { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
 #room-code { text-transform: uppercase; }
 .people { list-style: none; margin: 0; padding: 0; display: grid; max-height: 38vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--key) transparent; }
 .people li { display: flex; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
