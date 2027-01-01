@@ -26,6 +26,8 @@ export class Replay {
   private ends = [$<HTMLInputElement>("replay-from"), $<HTMLInputElement>("replay-to")] as const;
   private line = $("replay-line");
   private save = $<GbButton>("replay-save");
+  private button = $<GbButton>("replay-pause");
+  private paused = false;
   private video: Video | null = null;
   /** Behind the ball: which way it goes, smoothed, and where it was last. */
   private way = new Vector3(0, 0, 1);
@@ -44,12 +46,20 @@ export class Replay {
       // the start of what you picked, or its end
       this.start(i ? Math.max(this.from, this.to - SHORTEST) : this.from);
     }));
+    this.button.addEventListener("click", () => this.pause());
     this.save.hidden = !Video.kind;
     this.save.addEventListener("click", () => (this.video ? this.stop() : this.record()));
     document.addEventListener("visibilitychange", () => this.video?.hold(document.hidden));
   }
 
+  /** Stands still, or goes on. A video plays through. */
+  pause(paused = !this.paused) {
+    this.paused = paused && !this.video;
+    this.button.classList.toggle("paused", this.paused);
+    this.button.setAttribute("aria-label", this.paused ? "Play" : "Pause");
+  }
   open(film: Film) {
+    this.pause(false);
     this.film = film;
     this.from = 0;
     this.to = film.length - 1;
@@ -80,9 +90,10 @@ export class Replay {
   }
 
   frame(time: number, dt: number) {
-    const { film, show, stage: { camera } } = this;
+    const { film, show, stage: { camera } } = this, passed = dt;
     if (!film) return;
     // the last moment stays for a bit
+    if (this.paused) dt = 0;
     if (film.now >= this.to) {
       this.held += dt;
       if (this.held > HOLD) {
@@ -98,10 +109,10 @@ export class Replay {
     }
     const part = film.now >= this.to ? 1 : this.owed / TICK;
     show.draw(film, part, camera, time, dt, null);
-    this.look(film, part, time, dt);
+    this.look(film, part, time, passed);
     camera.updateMatrixWorld();
     const ball = show.ball.at, side = ball ? to.copy(ball).applyMatrix4(camera.matrixWorldInverse).normalize().x : 0;
-    this.sound.ball(ball && !this.held ? ball.distanceTo(camera.position) : null, film.speed, side);
+    this.sound.ball(ball && !this.held && !this.paused ? ball.distanceTo(camera.position) : null, film.speed, side);
     this.line.style.setProperty("--now", String(Math.min(1, (film.now + part - 1) / (film.length - 1))));
   }
   /** Right after the canvas was drawn. */
@@ -144,6 +155,7 @@ export class Replay {
   // --- the video ---
 
   private record() {
+    this.pause(false);
     this.start(this.from);
     this.video = new Video(this.canvas, this.sound.tap());
     this.video.start();
@@ -154,6 +166,7 @@ export class Replay {
     this.save.setAttribute("variant", this.video ? "secondary" : "primary");
     document.body.toggleAttribute("data-filming", !!this.video);
     for (const input of this.ends) input.disabled = !!this.video;
+    this.button.disabled = !!this.video;
   }
   /** Without keeping it. */
   private stop() {

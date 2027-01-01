@@ -26,6 +26,8 @@ export class Input {
   /** An action's key was pressed, or Esc. */
   onPress: (what: Action | "escape") => void = () => {};
   onLeave: () => void = () => {};
+  /** Pixels looked around with a finger. */
+  dragged = 0;
   private held = new Set<string>();
   /** Pressed since the last tick: a tap shorter than a tick still counts. */
   private fresh = new Set<string>();
@@ -153,6 +155,7 @@ export class Input {
       if (!f) return;
       if (f.move) return steer(e.clientX - f.x, e.clientY - f.y);
       this.look(e.clientX - f.x, e.clientY - f.y, TOUCH_TURN * this.touchSensitivity);
+      this.dragged += Math.hypot(e.clientX - f.x, e.clientY - f.y);
       f.x = e.clientX;
       f.y = e.clientY;
     });
@@ -169,14 +172,22 @@ export class Input {
         if (name === "touchJump") this.jumps++;
         this.hold(name);
         ids.add(e.pointerId);
+        button.classList.add("held");
       });
-      for (const end of ["pointerup", "pointercancel", "pointerleave"] as const) button.addEventListener(end, (e) => ids.delete(e.pointerId) && !ids.size && this.held.delete(name));
-      return ids;
+      for (const end of ["pointerup", "pointercancel", "pointerleave"] as const) button.addEventListener(end, (e) => {
+        if (!ids.delete(e.pointerId) || ids.size) return;
+        this.held.delete(name);
+        button.classList.remove("held");
+      });
+      return () => {
+        ids.clear();
+        button.classList.remove("held");
+      };
     });
     this.lift = () => {
       fingers.clear();
       steer(0, 0);
-      for (const ids of on) ids.clear();
+      for (const off of on) off();
     };
   }
 }

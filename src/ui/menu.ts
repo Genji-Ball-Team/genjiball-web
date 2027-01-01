@@ -21,6 +21,8 @@ export interface Picks extends Choice {
   shake: boolean;
   /** On phones that can. */
   buzz: boolean;
+  /** Has looked around with a finger, so nobody has to say how. */
+  looked: boolean;
   /** Percent. */
   volume: number; hum: number;
   quality: Quality;
@@ -43,7 +45,7 @@ const SLIDERS = {
 const SWITCHES = ["bubble", "aims", "marks", "shake", "first", "invert", "buzz"] as const;
 const picks: Picks = {
   bots: 3, speed: 60, sound: true, keys: defaults(), rules: { ...DEFAULTS }, sens: 5, touchSens: 100, invert: false,
-  fov: 103, distance: 3.7, first: false, bubble: true, aims: true, marks: true, shake: true, buzz: true, volume: 100, hum: 100,
+  fov: 103, distance: 3.7, first: false, bubble: true, aims: true, marks: true, shake: true, buzz: true, looked: false, volume: 100, hum: 100,
   quality: "auto", level: -1, resolution: 100, smooth: true, shadows: true, glow: true, rate: false, full: false,
   crosshair: { ...USUAL }, layout: empty(),
 };

@@ -143,6 +143,8 @@ function go(to: Screen) {
   arrange();
   void stayOn(touch && to === "play");
   if (to === "play") {
+    input.dragged = 0;
+    document.body.toggleAttribute("data-new", !picks.looked);
     if (touch) playing();
     settings.panel.close();
     friends.panel.close();
@@ -192,9 +194,9 @@ function begin(match: Match) {
 function pause() {
   if (screen !== "play" || !game) return;
   if (party) friends.show(party);
-  $("stat-wins").textContent = `${game.you.wins} of ${game.rounds}`;
+  $("stat-wins").textContent = game.rounds ? `${game.you.wins} of ${game.rounds}` : "0";
   $("stat-deflects").textContent = String(game.you.deflects);
-  $("stat-speed").textContent = game.you.fastest.toFixed(0);
+  $("stat-speed").textContent = game.you.fastest ? game.you.fastest.toFixed(0) : "–";
   paused = performance.now();
   document.exitPointerLock?.();
   input.release();
@@ -323,7 +325,13 @@ $("open-replay").addEventListener("click", openReplay);
 $("again").addEventListener("click", openReplay);
 $("replay-back").addEventListener("click", closeReplay);
 addEventListener("keydown", (e) => {
-  if (screen !== "replay" || (e.key !== "Escape" && !picks.keys.replay.includes(e.code))) return;
+  if (screen !== "replay") return;
+  // on a button, the space bar presses that
+  if (e.code === "Space" && !e.repeat && !document.activeElement?.matches("gb-button")) {
+    e.preventDefault();
+    return replay.pause();
+  }
+  if (e.key !== "Escape" && !picks.keys.replay.includes(e.code)) return;
   e.stopImmediatePropagation();
   closeReplay();
 }, true);
@@ -426,7 +434,7 @@ function announce(g: Match) {
       fought = false;
       settle();
       const name = party?.people.find((p) => p.seat === e.player.id)?.name;
-      hud.say(yours ? "You won the round" : name ? `${name} won the round` : "Round lost");
+      hud.say(yours ? "You won the round" : name ? `${name} won the round` : "Round lost", yours);
       if (party instanceof Hosting) party.tellPeople();
       yours ? sound.won() : sound.lost();
     } else if (e.kind === "out" && e.player === g.you && g.players.filter((p) => p.alive).length > 1) hud.say("You're out");
@@ -520,6 +528,11 @@ function frame(now: number) {
     replay.frame(time, dt);
   } else if (game) {
     const running = screen === "play" || !!party;
+    if (!picks.looked && input.dragged > 80) {
+      picks.looked = true;
+      document.body.removeAttribute("data-new");
+      keep();
+    }
     if (running && skipping) skipRound(game);
     else if (running) for (owed += dt; owed >= TICK; owed -= TICK) tick(game);
     if (running) {
@@ -540,6 +553,7 @@ function frame(now: number) {
   if (screen === "replay") replay.drawn();
 }
 go("menu");
+document.body.dataset.set = ""; // every button and slider says what it should
 friends.arrive(location.hash);
 await stage.warm(show.effects.samples);
 last = performance.now();
