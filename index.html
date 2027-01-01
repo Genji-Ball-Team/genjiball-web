@@ -4,17 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#080c0d" />
-    <title>Play Genji Ball</title>
-    <meta name="description" content="Genji Ball in the browser, against bots or with friends." />
+    <title>Play Genji Ball in the browser</title>
+    <meta name="description" content="Play Genji Ball in the browser, against bots or with friends: deflect the ball at someone else before it hits you. Nothing to install." />
+    <link rel="canonical" href="https://game.genjiball.us/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Genji Ball" />
-    <meta property="og:title" content="Play Genji Ball" />
+    <meta property="og:title" content="Play Genji Ball in the browser" />
     <meta property="og:description" content="Genji Ball in the browser, against bots or with friends." />
     <meta property="og:url" content="https://game.genjiball.us/" />
     <meta property="og:image" content="https://game.genjiball.us/preview.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48 64x64 256x256" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="./app.webmanifest" />
     <link rel="apple-touch-icon" href="./app/apple-180.png" />
@@ -22,6 +24,40 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Genji Ball" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://game.genjiball.us/#website",
+            "name": "Genji Ball",
+            "alternateName": ["Genji Ball in the browser", "game.genjiball.us"],
+            "url": "https://game.genjiball.us/",
+            "inLanguage": "en",
+            "publisher": {
+              "@type": "Organization",
+              "@id": "https://genjiball.us/#team",
+              "name": "Genji Ball Team",
+              "url": "https://genjiball.us/",
+              "logo": "https://genjiball.us/logo.png"
+            }
+          },
+          {
+            "@type": "VideoGame",
+            "@id": "https://game.genjiball.us/#game",
+            "name": "Genji Ball in the browser",
+            "description": "Genji Ball in the browser, against bots or with friends.",
+            "url": "https://game.genjiball.us/",
+            "image": "https://game.genjiball.us/preview.jpg",
+            "gamePlatform": "Web browser",
+            "playMode": ["SinglePlayer", "MultiPlayer"],
+            "isAccessibleForFree": true,
+            "isBasedOn": { "@id": "https://genjiball.us/#game" }
+          }
+        ]
+      }
+    </script>
     <link rel="preload" href="./fighter.glb" as="fetch" crossorigin />
     <script type="module" src="/src/main.ts"></script>
   </head>
