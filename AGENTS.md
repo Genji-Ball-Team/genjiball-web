@@ -42,7 +42,7 @@ Genji Ball Cloudflare account pinned there. Push and open PRs only when asked.
 - **What a guest sends may be anything.** The host only takes inputs from it. Names are text, never HTML.
   A guest who falls behind for long is played without inputs (`credit` in `net/host.ts`), or they could slow the ball down. Removing someone closes
   the room to new people, since they still have the code.
-- **The free plan is for the whole Cloudflare account**, genjiball.us and the bot too. A room must never stay awake: no `accept()`, timers or
+- **The free plan is for the whole Cloudflare account**, ranked.genjiball.us and the bot too. A room must never stay awake: no `accept()`, timers or
   `fetch` in `worker/room.ts`, and everyone may send only so many notes.
 - **Login with Discord** (`worker/login.ts`): rooms are only for people who logged in, the server refuses the rest. Solo is for everyone.
   Without the secrets `DISCORD_CLIENT_SECRET` and `SESSION_SECRET` (the dev server) there is no login and rooms are open. To try it with
